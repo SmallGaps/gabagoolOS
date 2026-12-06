@@ -1163,7 +1163,7 @@ static bool dl_fetch(const char *url, const char *base, char *file, size_t filen
     char cur[1024];
     strncpy(cur, url, sizeof cur - 1);
     cur[sizeof cur - 1] = '\0';
-    for (int hop = 0; hop < 4; hop++)
+    for (int hop = 0; hop < 8; hop++)   /* GitHub alone takes three since the account was renamed (old name, latest, the file's store): four left none to spare */
     {
         if (strncasecmp(cur, "http://", 7)) return false;   /* https needs TLS; phones on a LAN use http */
         for (const char *q = cur; *q; q++) if ((unsigned char)*q <= 0x20 || *q == 0x7f) return false;   /* no second line in our request */
@@ -4428,9 +4428,105 @@ bool sl_net_dl_start(struct sl_net_dl *d, const char *url, const char *ua, const
     return true;
 #endif
 }
+/* sl_net_dl_start_checked's own download: one thread, one request, the
+ * part on the card continued with a Range when it has bytes already. */
+struct dlc_job {
+    pthread_t th;
+    volatile bool stop, done;
+    int status;
+    int fd;                               /* the part, open for writing */
+    long long have;                       /* bytes it had before */
+    bool started, write_err, cert_bad;
+    struct sl_net_req r;
+    char url[2048], ua[96], range[48];
+};
+/* what comes: written after the part (206), over it (200 to a Range), or not at all (an error's words) */
+static bool dlc_sink(void *ctx, const char *data, size_t n)
+{
+    struct dlc_job *j = ctx;
+    if (!j->started)
+    {
+        j->started = true;
+        if (j->r.status == 206 && j->have) lseek(j->fd, 0, SEEK_END);
+        else if (j->r.status == 200) { if (ftruncate(j->fd, 0) == 0) lseek(j->fd, 0, SEEK_SET); else { j->write_err = true; return false; } }
+    }
+    if (j->r.status != 200 && j->r.status != 206) return true;   /* read to the end, kept nowhere */
+    while (n)
+    {
+        ssize_t w = write(j->fd, data, n);
+        if (w <= 0) { j->write_err = true; return false; }
+        data += w;
+        n -= (size_t)w;
+    }
+    return true;
+}
+static void *dlc_run(void *arg)
+{
+    struct dlc_job *j = arg;
+    memset(&j->r, 0, sizeof j->r);
+    j->r.method = "GET"; j->r.url = j->url; j->r.ua = j->ua; j->r.timeout_ms = 30000;
+    j->r.stop = &j->stop; j->r.sink = dlc_sink; j->r.ctx = j;
+    j->r.headers = j->have ? j->range : NULL;
+    int status = sl_net_http_req(&j->r);
+    j->cert_bad = j->r.cert_bad;
+    if (j->cert_bad) sl_log("download: the server could not prove who it is; nothing was asked of it");
+    if (status == 416 && j->have) status = 200;             /* the part was whole already */
+    if (j->write_err || (status == 206 && !j->have)) status = -1;
+    close(j->fd);
+    j->fd = -1;
+    memset(j->url, 0, sizeof j->url);   /* it held the token */
+    j->status = status > 0 ? status : -1;
+    j->done = true;
+    return NULL;
+}
+bool sl_net_dl_start_checked(struct sl_net_dl *d, const char *url, const char *ua, const char *path)
+{
+    bool own = !strncasecmp(url, "https://", 8);
+#ifdef NET_DEMO
+    own = own && sl_net_req_fake;         /* the tests' fake server; else the fake download */
+#else
+    own = own && tls_load();
+#endif
+    if (!own) return sl_net_dl_start(d, url, ua, path);
+    memset(d, 0, sizeof *d);
+    d->fd = -1;
+    snprintf(d->path, sizeof d->path, "%s", path);
+    struct dlc_job *j = calloc(1, sizeof *j);
+    if (!j) return false;
+    if (snprintf(j->url, sizeof j->url, "%s", url) >= (int)sizeof j->url) { free(j); return false; }
+    snprintf(j->ua, sizeof j->ua, "%s", ua ? ua : "GabagoolOS");
+    j->fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+    struct stat st;
+    if (j->fd < 0 || fstat(j->fd, &st)) { if (j->fd >= 0) close(j->fd); free(j); return false; }
+    j->have = st.st_size;
+    snprintf(j->range, sizeof j->range, "Range: bytes=%lld-\r\n", j->have);
+    pthread_attr_t a;
+    pthread_attr_init(&a);
+    pthread_attr_setstacksize(&a, 256 * 1024);   /* the TLS handshake's own */
+    bool up = pthread_create(&j->th, &a, dlc_run, j) == 0;
+    pthread_attr_destroy(&a);
+    if (!up) { close(j->fd); free(j); return false; }
+    d->job = j;
+    d->pid = 1;                           /* "running", as for wget */
+    return true;
+}
+static int dlc_end(struct sl_net_dl *d, bool stop)
+{
+    struct dlc_job *j = d->job;
+    if (stop) j->stop = true;
+    else if (!j->done) return 0;
+    pthread_join(j->th, NULL);            /* stopping: up to a second, a receive's wait */
+    int status = stop ? -1 : j->status;
+    free(j);
+    d->job = NULL;
+    d->pid = 0;
+    d->status = status;
+    return status;
+}
 /* 0 still coming, else the HTTP status of the end (200 or 206 whole, -1 none) */
 int sl_net_dl_poll(struct sl_net_dl *d)
 {
+    if (d->job) return dlc_end(d, false);
     if (d->pid <= 0) return d->status ? d->status : -1;
 #ifdef NET_DEMO
     struct stat st;
@@ -4470,6 +4566,7 @@ int sl_net_dl_poll(struct sl_net_dl *d)
 }
 void sl_net_dl_stop(struct sl_net_dl *d)
 {
+    if (d->job) { dlc_end(d, true); return; }
 #ifdef NET_DEMO
     d->pid = 0;
 #else
@@ -4632,6 +4729,7 @@ static int nr_connect(const char *host, const char *port, struct sl_net_req *r)
 static int nr_http_req(struct sl_net_req *r, char *hd, size_t hd_cap)
 {
     r->date = 0;
+    r->status = 0;
     r->https_failed = false;
     r->cert_bad = false;
 #if defined(SIMULATOR) || defined(SLOPPY_NET_TEST)
@@ -4640,7 +4738,7 @@ static int nr_http_req(struct sl_net_req *r, char *hd, size_t hd_cap)
     char at[2048];
     if (snprintf(at, sizeof at, "%s", r->url) >= (int)sizeof at) return -1;
     char first_host[200] = "";
-    for (int hop = 0; hop < 4; hop++)
+    for (int hop = 0; hop < 8; hop++)   /* GitHub alone takes three since the account was renamed (old name, latest, the file's store): four left none to spare */
     {
         if (r->stop && *r->stop) return -1;
         bool secure = !strncasecmp(at, "https://", 8);
@@ -4728,6 +4826,7 @@ static int nr_http_req(struct sl_net_req *r, char *hd, size_t hd_cap)
         *end = '\0';
         size_t body_at = (size_t)(end + 4 - hd);
         status = !strncmp(hd, "HTTP/1.", 7) ? atoi(hd + 9) : 0;
+        r->status = status;
         struct nr_body b;
         memset(&b, 0, sizeof b);
         b.want = -1;
