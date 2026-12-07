@@ -142,15 +142,6 @@ brand new touch interface on top, made for the R1.
 </details>
 
 <details>
-<summary><b>Was AI used to help build this?</b></summary>
-<br>
-
-Yes. We test it a lot: every screen, in every language and text size, plus
-thousands of random taps hunting for crashes. And the code is open for anyone
-to read.
-</details>
-
-<details>
 <summary><b>Is it safe?</b></summary>
 <br>
 
