@@ -65,9 +65,14 @@ takes you back.
 
 ## Coming from another custom firmware
 
-Flash our boot menu (step 2) over it, the same way. Other firmwares keep their
-files in their own folders on the card, so they don't mix with `.rockbox`. You
-can delete their folders later if you want the space back.
+1. If the card already has a `.rockbox` folder from that firmware (plain
+   Rockbox and firmwares built on it use one), rename it first, for example to
+   `.rockbox-old`, so the two don't mix. Firmwares that keep their files in
+   their own folders can stay as they are.
+2. Then do steps 1 and 2 above. Flashing our boot menu replaces the other
+   firmware's.
+
+You can delete the old folders later if you want the space back.
 
 ## Going back to stock
 
