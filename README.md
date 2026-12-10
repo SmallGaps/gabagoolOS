@@ -121,8 +121,8 @@ Three steps, about ten minutes. Back up your card first, just in case.
 3. **On the R1,** go to System > Firmware update > Via SD card.
 
 Done! Your R1 now starts in GabagoolOS. Want the HiBy software instead?
-**Hold Volume Down while you turn it on.** Stuck? The release has a longer
-guide.
+**Hold Volume Down while you turn it on.** Stuck? The [install guide](INSTALL.md)
+covers every computer, HiBy 2.0 and going back to stock.
 
 ### changed your mind? forget about it
 
