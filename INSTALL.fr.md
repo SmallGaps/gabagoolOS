@@ -1,0 +1,123 @@
+[English](INSTALL.md)
+
+# Installer GabagoolOS sur le HiBy R1
+
+Une dizaine de minutes. Il vous faut le R1, son câble USB, un ordinateur et les
+deux fichiers de la [dernière version](https://github.com/SmallGaps/gabagoolOS/releases/latest) :
+
+- `GabagoolOS-<version>-HiBy-R1.zip` : le lecteur. Il se trouve sur votre carte SD.
+- `GabagoolOS-<version>-boot-menu.upt` : le menu de démarrage. Vous l'installez
+  une seule fois avec l'outil de mise à jour de HiBy.
+
+Il fonctionne sur les R1 sous firmware HiBy 1.6 et 2.0, y compris les modèles
+récents livrés avec la 2.0.
+
+## Avant de commencer
+
+1. Chargez le R1 à 50 % au moins.
+2. Sauvegardez votre carte SD.
+3. Téléchargez le firmware officiel du R1 depuis le centre d'aide de HiBy
+   (https://store.hiby.com/apps/help-center) et gardez-le en lieu sûr. C'est
+   votre moyen de revenir au firmware d'origine.
+
+## 1. Mettre GabagoolOS sur la carte
+
+Le zip contient un dossier nommé `.rockbox`. Son nom commence par un point, donc
+votre ordinateur le masque. C'est l'étape qu'on rate le plus souvent.
+
+1. Décompressez le zip. Vous verrez `START HERE.txt` et, une fois les fichiers
+   masqués affichés, le dossier `.rockbox`.
+2. Affichez les fichiers masqués :
+   - **Mac :** dans le Finder, appuyez sur Cmd + Maj + . (la touche point).
+   - **Windows 11 :** Explorateur de fichiers > Affichage > Afficher > Éléments masqués.
+   - **Windows 10 :** Explorateur de fichiers > Affichage > cochez Éléments masqués.
+   - **Linux et Chromebook :** appuyez sur Ctrl + H dans l'app Fichiers.
+3. Copiez `.rockbox` **à la racine de la carte**, pas dans un autre dossier.
+   - **Une mise à jour, pas une première installation ?** Fusionnez au lieu de
+     remplacer, pour garder vos réglages et vos sauvegardes. Sur Mac, maintenez
+     la touche **Option** pendant que vous faites glisser `.rockbox` sur la
+     carte, puis choisissez **Fusionner**. Sous Windows, choisissez **Remplacer
+     les fichiers dans la destination** (Windows fusionne les dossiers).
+4. Éjectez la carte sur l'ordinateur avant de débrancher le câble.
+
+Si `.rockbox` s'est retrouvé un dossier trop bas, les menus de démarrage récents
+le trouvent et le remettent d'eux-mêmes à la racine de la carte. Rien n'est
+supprimé.
+
+## 2. Installer le menu de démarrage (une seule fois)
+
+1. Retirez tout autre fichier `.upt` de la racine de la carte.
+2. Copiez `GabagoolOS-<version>-boot-menu.upt` à la racine de la carte et
+   renommez-le **`r1.upt`**. L'outil de mise à jour de HiBy ne cherche que ce nom.
+3. Éjectez la carte, débranchez le câble et allumez le R1.
+4. Dans le lecteur HiBy : **System > Firmware update > Via SD card** (Système >
+   Mise à jour du firmware > Par carte SD). Confirmez, puis n'y touchez plus
+   jusqu'au redémarrage.
+5. Ensuite, supprimez `r1.upt` de la carte.
+
+Le menu de démarrage est le firmware 2.0 de HiBy lui-même, avec un petit menu en
+plus. Si votre R1 était en 1.6, son lecteur HiBy passe aussi en 2.0. C'est
+normal.
+
+C'est fait. Le R1 démarre maintenant sur GabagoolOS. Pour lancer le lecteur HiBy
+à la place, **maintenez Volume bas pendant que vous l'allumez**.
+
+## Mettre à jour plus tard
+
+Connectez-vous au Wi-Fi, puis **Réglages > Mise à jour logicielle > Rechercher
+des mises à jour**. Le lecteur télécharge la mise à jour, la vérifie et propose
+de redémarrer. Vos réglages, votre musique, vos playlists et vos sauvegardes ne
+sont jamais touchés. **Version précédente**, sur le même écran, vous ramène à la
+version d'avant.
+
+## Si vous venez d'un autre firmware personnalisé
+
+1. Si la carte contient déjà un dossier `.rockbox` de ce firmware (Rockbox
+   standard et les firmwares basés dessus en utilisent un), renommez-le d'abord,
+   par exemple en `.rockbox-old`, pour que les deux ne se mélangent pas. Les
+   firmwares qui gardent leurs fichiers dans leurs propres dossiers peuvent
+   rester tels quels.
+2. Suivez ensuite les étapes 1 et 2 ci-dessus. Installer notre menu de démarrage
+   remplace celui de l'autre firmware.
+
+Vous pourrez supprimer les anciens dossiers plus tard si vous voulez récupérer la
+place.
+
+## Revenir au firmware d'origine
+
+1. Copiez le fichier du firmware officiel HiBy à la racine de la carte sous le
+   nom `r1.upt` (retirez d'abord tout autre `.upt`).
+2. Maintenez Volume bas pendant que vous allumez le R1, choisissez **HiBy
+   Player**, puis **System > Firmware update > Via SD card**.
+3. Le menu de démarrage est alors supprimé. Supprimez le dossier `.rockbox` si
+   vous voulez récupérer la place. Votre musique n'est jamais touchée.
+
+## En cas de problème
+
+- **« GabagoolOS isn't on this card »** (GabagoolOS n'est pas sur cette carte) :
+  le R1 ne trouve pas `.rockbox` à la racine de la carte. Copiez-le à cet endroit
+  (étape 1, avec les fichiers masqués affichés).
+- **« GabagoolOS couldn't start »** (GabagoolOS n'a pas pu démarrer) : les
+  fichiers sont là mais abîmés, souvent à cause d'une copie interrompue. Copiez
+  un `.rockbox` neuf depuis le zip en remplaçant l'ancien, puis rallumez le R1.
+- **« Cannot boot Rockbox! »** : la même chose que le premier, sur un menu de
+  démarrage plus ancien.
+- Appuyez sur n'importe quel bouton sur ces écrans pour ouvrir le menu de
+  démarrage. Depuis celui-ci, HiBy Player fonctionne toujours.
+- **Pour tout le reste :** dans GabagoolOS, **Réglages > Avancé > Créer un
+  rapport de bug**, puis envoyez-nous `.rockbox/sloppy/sloppy.log` depuis la
+  carte dans une [issue GitHub](https://github.com/SmallGaps/gabagoolOS/issues)
+  ou sur [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/).
+
+## Prendre soin de votre carte (Look after your card)
+
+- Éjectez toujours la carte sur l'ordinateur avant de débrancher le câble.
+- Éteignez le R1 depuis GabagoolOS (maintenez la touche marche, puis éteignez)
+  plutôt que de laisser la batterie se vider.
+- Si GabagoolOS affiche **« Votre carte SD a besoin d'une vérification
+  rapide »**, lancez S.O.S. dans Utilitaire de disque (Mac) ou Propriétés >
+  Outils > Vérifier (Windows), puis remettez la carte.
+
+GabagoolOS est un projet de fans, ni créé ni pris en charge par HiBy. Installer
+un firmware se fait à vos risques ; gardez le fichier officiel HiBy à portée de
+main.
