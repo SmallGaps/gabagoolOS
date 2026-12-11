@@ -9,7 +9,7 @@
 </picture>
 </a>
 
-**[Download 1.5](https://github.com/SmallGaps/gabagoolOS/releases/latest)** &nbsp;·&nbsp;
+**[Download 1.6](https://github.com/SmallGaps/gabagoolOS/releases/latest)** &nbsp;·&nbsp;
 [Website](https://smallgaps.github.io/gabagoolOS/) &nbsp;·&nbsp;
 [How to install](#no-funny-business) &nbsp;·&nbsp;
 [Questions](#you-got-questions) &nbsp;·&nbsp;
@@ -109,8 +109,10 @@ We test every screen so you don't run into anything weird.
 
 Three steps, about ten minutes. Back up your card first, just in case.
 
-1. **Download** `GabagoolOS-1.5-HiBy-R1.zip` and `GabagoolOS-1.5-boot-menu.upt`
+1. **Download** `GabagoolOS-1.6-HiBy-R1.zip` and `GabagoolOS-1.6-boot-menu.upt`
    from the [latest release](https://github.com/SmallGaps/gabagoolOS/releases/latest).
+   Not "Source code" or `source.tar.gz`, and not the `.gbupdate`: that one is
+   for updating a player that already runs GabagoolOS.
 2. **Copy them to your card.** Unzip the zip onto the card. Put the `.upt` file
    on the card too, and rename it `r1.upt`. The card must end up with a
    `.rockbox` folder at its top. Its name starts with a dot, so computers hide
