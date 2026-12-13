@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://bluedreams666.github.io/gabagoolOS/sitemap.xml
+Sitemap: https://smallgaps.github.io/gabagoolOS/sitemap.xml

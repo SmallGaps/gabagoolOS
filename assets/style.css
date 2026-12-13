@@ -273,3 +273,16 @@ footer .small { font-size: 14px; color: var(--dim); max-width: 62ch; }
   box-shadow: -64px 0 0 var(--rim), -100px 0 0 var(--rim); }
 .feature.wide .wrap { grid-template-columns: .8fr 1.2fr; }
 @media (max-width: 860px) { .r1.landscape { width: 100%; padding: 10px 10px 10px 36px; } .feature.wide .wrap { grid-template-columns: 1fr; } }
+
+/* deep blue with the boot poster's pool dots; the boot-screen wordmark up top */
+:root{--navy:#081521}
+:root[data-theme="light"]{--accent:#0b5f86}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--accent:#0b5f86}}
+:root[data-theme="dark"]{--bg:#081521;--band:#0b2031;--card:#102a3e;--text:#eef5f8;--sub:#b3c4d1;--dim:#8ca2b2;--accent:#4fb3d9;--on-accent:#06202c;--line:rgba(255,255,255,.09)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#081521;--band:#0b2031;--card:#102a3e;--text:#eef5f8;--sub:#b3c4d1;--dim:#8ca2b2;--accent:#4fb3d9;--on-accent:#06202c;--line:rgba(255,255,255,.09)}}
+.hero{position:relative}.hero::after{content:"";position:absolute;inset:auto 0 0 0;height:55%;background-image:radial-gradient(rgba(79,179,217,.35) 1.3px,transparent 1.8px);background-size:8px 8px;-webkit-mask-image:linear-gradient(to top,#000,transparent);mask-image:linear-gradient(to top,#000,transparent);pointer-events:none;z-index:0}.hero>*{position:relative;z-index:1}
+.brand img.wordmark{border-radius:0;height:32px;width:auto;image-rendering:auto}
+.top{background:color-mix(in srgb,var(--navy) 90%,transparent);border-bottom-color:rgba(255,255,255,.08)}
+.top nav a.opt{color:#c9d6e2}.top nav a.opt:hover{color:#fff}.top .theme{color:#c9d6e2;border-color:rgba(255,255,255,.18)}
+@media (max-width:420px){.brand img.wordmark{height:24px}}
+@media (max-width:360px){.brand img.wordmark{height:19px}}
