@@ -10,7 +10,7 @@
 </a>
 
 **[Download 1.6](https://github.com/SmallGaps/gabagoolOS/releases/latest)** &nbsp;·&nbsp;
-[Website](https://smallgaps.github.io/gabagoolOS/) &nbsp;·&nbsp;
+[Website](https://smallgapsstudio.com/gabagoolos/) &nbsp;·&nbsp;
 [How to install](#no-funny-business) &nbsp;·&nbsp;
 [Questions](#you-got-questions) &nbsp;·&nbsp;
 [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/) &nbsp;·&nbsp;
