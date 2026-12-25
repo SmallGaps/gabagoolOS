@@ -473,12 +473,12 @@ static int lff(const char *url, const char *auth, const char *body, char *out, s
     if (!strcmp(lff_method, "auth.getToken")) { snprintf(out, cap, "{\"token\":\"tok0123456789abcdefTOKEN\"}"); return 200; }
     if (!strcmp(lff_method, "auth.getSession")) {
         if (++lff_polls <= lff_approve_after) { snprintf(out, cap, "{\"error\":14,\"message\":\"Unauthorized Token - This token has not been issued\"}"); return 403; }
-        snprintf(out, cap, "{\"session\":{\"name\":\"tai\",\"key\":\"sk0123456789secretSESSION\",\"subscriber\":0}}"); return 200;
+        snprintf(out, cap, "{\"session\":{\"name\":\"zoe\",\"key\":\"sk0123456789secretSESSION\",\"subscriber\":0}}"); return 200;
     }
     if (!strcmp(lff_method, "auth.getMobileSession")) {
         lff_param(body, "password", v, sizeof v);
         if (strcmp(v, "right pass")) { snprintf(out, cap, "{\"error\":4,\"message\":\"Authentication Failed\"}"); return 403; }
-        snprintf(out, cap, "{\"session\":{\"name\":\"tai\",\"key\":\"sk0123456789secretSESSION\",\"subscriber\":0}}"); return 200;
+        snprintf(out, cap, "{\"session\":{\"name\":\"zoe\",\"key\":\"sk0123456789secretSESSION\",\"subscriber\":0}}"); return 200;
     }
     lff_param(body, "sk", v, sizeof v);
     if (lff_lost || strcmp(v, "sk0123456789secretSESSION")) { snprintf(out, cap, "{\"error\":9,\"message\":\"Invalid session key - Please re-authenticate\"}"); return 403; }
@@ -524,17 +524,17 @@ static void e_lastfm_tests(void) {
     for (int i = 0; i < 2; i++) { scr_poll(); frame(100); }
     assert(scr_st.lfm_auth == SL_LFM_AUTH_WAIT && lff_polls == 2);   /* not allowed yet: asked again, nothing else */
     scr_poll(); frame(300);
-    assert(scr_st.lfm == SL_LFM_IN && scr_st.lfm_auth == SL_LFM_AUTH_OK && !strcmp(scr_st.lfm_user, "tai"));
+    assert(scr_st.lfm == SL_LFM_IN && scr_st.lfm_auth == SL_LFM_AUTH_OK && !strcmp(scr_st.lfm_user, "zoe"));
     assert(has_text(lfm_page_obj, "Signed in to Last.fm") && e_note_has("Signed in to Last.fm"));
     scr_poll(); frame(100);
     assert(lff_scrobbled == 1 && strstr(lff_last, "track%5B0%5D=Harbor%20Lights") && strstr(lff_last, "trackNumber%5B0%5D=4") && !lff_bad_sig);
     assert(scr_st.lfm_queued == 0);
     {   FILE *f = fopen(SIM_ROOT "/.rockbox/sloppy/lastfm.session", "r"); char b[128] = ""; assert(f && fgets(b, sizeof b, f)); fclose(f);
-        assert(!strcmp(b, "tai\tsk0123456789secretSESSION\n"));
+        assert(!strcmp(b, "zoe\tsk0123456789secretSESSION\n"));
         struct stat sb; assert(!stat(SIM_ROOT "/.rockbox/sloppy/lastfm.session", &sb) && (sb.st_mode & 077) == 0);
         assert(access(SIM_ROOT "/.rockbox/sloppy/lastfm.session.tmp", F_OK)); }   /* written aside and renamed: none left */
     page_pop(); frame(400);
-    assert(has_text(scr_page_obj, "tai") && !lv_obj_has_flag(scr_lfm_out_row, LV_OBJ_FLAG_HIDDEN));
+    assert(has_text(scr_page_obj, "zoe") && !lv_obj_has_flag(scr_lfm_out_row, LV_OBJ_FLAG_HIDDEN));
     /* what plays now goes as it starts, then as it counts */
     int now0 = lff_now;
     e_lfm_play("/Music/lfm-c.flac", "Lighthouse", 0);
@@ -557,12 +557,12 @@ static void e_lastfm_tests(void) {
     lv_obj_send_event(scr_lfm_row, LV_EVENT_CLICKED, NULL); frame(300); scr_poll(); frame(300);
     lv_obj_send_event(lv_obj_get_parent(find_label(lfm_page_obj, "Sign in with a password instead")), LV_EVENT_CLICKED, NULL); frame(400);
     assert(lfm_pw_page && pages[npages - 1] == lfm_pw_page && lfm_user_ta && lfm_pass_ta);
-    lv_textarea_set_text(lfm_user_ta, "tai"); lv_textarea_set_text(lfm_pass_ta, "wrong");
+    lv_textarea_set_text(lfm_user_ta, "zoe"); lv_textarea_set_text(lfm_pass_ta, "wrong");
     lfm_pw_go_cb(NULL); scr_poll(); frame(300);
     assert(scr_st.lfm_auth == SL_LFM_AUTH_FAILED && !strcmp(scr_st.lfm_error, "Last.fm did not accept that name and password"));
     assert(pages[npages - 1] == lfm_page_obj && has_text(lfm_page_obj, "Last.fm did not accept that name and password"));
     lfm_pw_page_open(NULL); frame(400);
-    lv_textarea_set_text(lfm_user_ta, "tai"); lv_textarea_set_text(lfm_pass_ta, "right pass");
+    lv_textarea_set_text(lfm_user_ta, "zoe"); lv_textarea_set_text(lfm_pass_ta, "right pass");
     lfm_pw_go_cb(NULL); scr_poll(); frame(300); scr_poll(); frame(300);
     assert(scr_st.lfm == SL_LFM_IN && scr_st.lfm_queued == 0 && lff_scrobbled == 5 && !lff_bad_sig);
     while (npages > 1 && pages[npages - 1] != scr_page_obj) { page_pop(); frame(300); }

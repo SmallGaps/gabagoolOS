@@ -119,7 +119,7 @@ static size_t sb_body(const char *method, const char *q, char *o, size_t cap, in
     bool ok = false;
     int code = 40;
     if (key[0]) { ok = !strcmp(key, SB_KEY) && !u[0]; code = u[0] ? 43 : 44; }
-    else if (!strcmp(u, "tai") && s[0])
+    else if (!strcmp(u, "zoe") && s[0])
     {
         char want[33];
         sl_sub_token(SB_PW, s, want);
@@ -180,11 +180,11 @@ static size_t sb_body(const char *method, const char *q, char *o, size_t cap, in
         return k;
     }
     if (!strcmp(method, "getPlaylists"))
-        return (size_t)snprintf(o, cap, SB_HEAD ",\"playlists\":{\"playlist\":[{\"id\":\"p1\",\"name\":\"Late Night Drive\",\"owner\":\"tai\",\"public\":true,"
-                                "\"songCount\":5,\"duration\":1100,\"coverArt\":\"pl-p1\"},{\"id\":\"p2\",\"name\":\"Morning\",\"owner\":\"tai\",\"songCount\":2,\"duration\":400}]}}}");
+        return (size_t)snprintf(o, cap, SB_HEAD ",\"playlists\":{\"playlist\":[{\"id\":\"p1\",\"name\":\"Late Night Drive\",\"owner\":\"zoe\",\"public\":true,"
+                                "\"songCount\":5,\"duration\":1100,\"coverArt\":\"pl-p1\"},{\"id\":\"p2\",\"name\":\"Morning\",\"owner\":\"zoe\",\"songCount\":2,\"duration\":400}]}}}");
     if (!strcmp(method, "getPlaylist"))
     {
-        k = (size_t)snprintf(o, cap, SB_HEAD ",\"playlist\":{\"id\":\"p1\",\"name\":\"Late Night Drive\",\"owner\":\"tai\",\"songCount\":5,\"coverArt\":\"pl-p1\",\"entry\":[");
+        k = (size_t)snprintf(o, cap, SB_HEAD ",\"playlist\":{\"id\":\"p1\",\"name\":\"Late Night Drive\",\"owner\":\"zoe\",\"songCount\":5,\"coverArt\":\"pl-p1\",\"entry\":[");
         static const int pick[5][2] = { { 3, 1 }, { 4, 2 }, { 5, 3 }, { 1, 4 }, { 6, 1 } };
         for (int i = 0; i < 5; i++) { if (i) o[k++] = ','; k += sb_song_json(o + k, cap - k, pick[i][0], pick[i][1]); }
         k += (size_t)snprintf(o + k, cap - k, "]}}}");
@@ -292,7 +292,7 @@ static void *sb_serve(void *unused)
             sb_q(q, "u", u, sizeof u); sb_q(q, "t", t, sizeof t); sb_q(q, "s", s, sizeof s);
             char want[33];
             sl_sub_token(SB_PW, s, want);
-            bool authed = (!strcmp(u, "tai") && !strcmp(want, t)) || (sb_q(q, "apiKey", want, sizeof want) && !strcmp(want, SB_KEY));
+            bool authed = (!strcmp(u, "zoe") && !strcmp(want, t)) || (sb_q(q, "apiKey", want, sizeof want) && !strcmp(want, SB_KEY));
             if (!authed) status = 401;
             else if (sbv.gone || !sb_song_id(id, &a, &k)) status = 404;
             else
@@ -584,25 +584,25 @@ static void sb_tests(void)
     subsonic_page(); frame(300);
     assert(h_text_ci(h_top(), "No music server yet."));
     while (npages > 1) { page_pop(); frame(300); }
-    sb_signin("tai", "wrong");
+    sb_signin("zoe", "wrong");
     assert(sub_st.test_err == SL_SUB_E_AUTH && !sl_sub_server(0, NULL) && sub_edit_obj);
     assert(h_text_ci(sub_edit_obj, "Wrong user name or password."));
     {
         /* the token: u, t (32 hex), a salt new each time, never the password */
         char t[64] = "", s[64] = "", v[16] = "", c[32] = "", f[16] = "", p[64];
-        assert(sb_q(sbv.last_q, "u", u, sizeof u) && !strcmp(u, "tai") && sb_q(sbv.last_q, "t", t, sizeof t) && strlen(t) == 32);
+        assert(sb_q(sbv.last_q, "u", u, sizeof u) && !strcmp(u, "zoe") && sb_q(sbv.last_q, "t", t, sizeof t) && strlen(t) == 32);
         assert(sb_q(sbv.last_q, "s", s, sizeof s) && strlen(s) >= 6 && sb_q(sbv.last_q, "v", v, sizeof v) && sb_q(sbv.last_q, "c", c, sizeof c) &&
                sb_q(sbv.last_q, "f", f, sizeof f) && !strcmp(f, "json") && !sb_q(sbv.last_q, "p", p, sizeof p));
     }
     pthread_mutex_lock(&sbv.mu); sbv.html = true; pthread_mutex_unlock(&sbv.mu);
-    sb_signin("tai", SB_PW);
+    sb_signin("zoe", SB_PW);
     assert(sub_st.test_err == SL_SUB_E_NOTSUB);
     pthread_mutex_lock(&sbv.mu); sbv.html = false; pthread_mutex_unlock(&sbv.mu);
     snprintf(sb_url_s, sizeof sb_url_s, "127.0.0.1:%d", sbv.down_port);
-    sb_signin("tai", SB_PW);
+    sb_signin("zoe", SB_PW);
     assert(sub_st.test_err == SL_SUB_E_NET && h_text_ci(sub_edit_obj, "The server didn't answer."));
     snprintf(sb_url_s, sizeof sb_url_s, "my nas?.local");
-    sb_signin("tai", SB_PW);
+    sb_signin("zoe", SB_PW);
     assert(h_text_ci(sub_edit_obj, "That doesn't look like an address."));
     snprintf(sb_url_s, sizeof sb_url_s, "127.0.0.1:%d", sbv.port);
     /* an API key where the password goes: the OpenSubsonic way, for a server that offers it */
@@ -612,7 +612,7 @@ static void sb_tests(void)
     assert(strstr(sbv.last_q, "apiKey=" SB_KEY) && !strstr(sbv.last_q, "u="));
     assert(sl_sub_remove(srv.id) && !sl_sub_server(0, NULL));
     int salts0 = sbv.nsalt;
-    sb_signin("tai", SB_PW);
+    sb_signin("zoe", SB_PW);
     assert(!sub_st.test_err && sub_st.test_saved && !sub_st.test_api_key && sl_sub_server(0, &srv) && !strcmp(srv.version, "0.53.3"));
     assert(!sub_edit_obj || h_top() != sub_edit_obj);   /* signed in: the page goes */
     assert(tagcache_folder_listed(sl_sub_folder));      /* the cache stays out of the library: songs show once */
@@ -976,7 +976,7 @@ static void sb_au_state(bool server)
     {
         /* signed in, two albums on the card (one kept offline), the covers made */
         sb_reset();
-        sb_signin("tai", SB_PW);
+        sb_signin("zoe", SB_PW);
         while (npages > 1) { page_pop(); frame(300); }
         subsonic_page(); sb_view = sb_top(); sb_wait(sb_answered, 8000);
         sub_album_page("al1", "Kite"); sb_view = sb_top(); sb_wait(sb_answered, 8000);
@@ -1001,9 +1001,9 @@ static void sb_au(int which)
     switch (which)
     {
         case 0: subsonic_page(); break;                                   /* no server */
-        case 1: sub_edit_page(0); lv_textarea_set_text(sub_url_ta, "music.example.com"); lv_textarea_set_text(sub_user_ta, "tai");
+        case 1: sub_edit_page(0); lv_textarea_set_text(sub_url_ta, "music.example.com"); lv_textarea_set_text(sub_user_ta, "zoe");
                 lv_textarea_set_text(sub_pass_ta, "secret"); sub_test_say("Signing in\xe2\x80\xa6", C_SUB); break;
-        case 2: sub_edit_page(0); lv_textarea_set_text(sub_url_ta, sb_url_s); lv_textarea_set_text(sub_user_ta, "tai");
+        case 2: sub_edit_page(0); lv_textarea_set_text(sub_url_ta, sb_url_s); lv_textarea_set_text(sub_user_ta, "zoe");
                 lv_textarea_set_text(sub_pass_ta, "wrong"); sb_seq0 = sub_st.test_seq; sub_test_cb(NULL); sb_wait(sb_test_came, 8000); break;
         case 3: subsonic_page(); sb_open_wait(); break;                   /* home */
         case 4: sub_list_page(SL_SUB_Q_ALBUMS, "newest", "Albums"); sb_open_wait(); break;

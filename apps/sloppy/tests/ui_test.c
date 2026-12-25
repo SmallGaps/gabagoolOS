@@ -1974,7 +1974,7 @@ static int lbf(const char *url, const char *auth, const char *body, char *out, s
     snprintf(lbf_body, sizeof lbf_body, "%s", body ? body : "");
     if (strstr(url, "validate-token"))
     {
-        snprintf(out, cap, strstr(auth, "Token good") ? "{\"code\":200,\"message\":\"Token valid.\",\"valid\":true,\"user_name\":\"tai\"}"
+        snprintf(out, cap, strstr(auth, "Token good") ? "{\"code\":200,\"message\":\"Token valid.\",\"valid\":true,\"user_name\":\"zoe\"}"
                                                       : "{\"code\":200,\"message\":\"Token invalid.\",\"valid\":false}");
         return 200;
     }
@@ -14034,9 +14034,9 @@ int main(void) {
         assert(pages[npages-1]==scr_page_obj);
         /* saved with Wi-Fi up: checked at once, the name in a toast */
         scr_poll();frame(300);
-        assert(scr_st.test==SL_SCROB_GOOD && !strcmp(scr_st.user,"tai") && scr_st.has_token && lbf_requests==1);
-        assert(nh.n && strstr(nh.list[0].title,"Token works") && strstr(nh.list[0].body,"tai"));
-        assert(has_text(scr_page_obj,"Signed in as tai") && has_text(scr_page_obj,"Saved"));
+        assert(scr_st.test==SL_SCROB_GOOD && !strcmp(scr_st.user,"zoe") && scr_st.has_token && lbf_requests==1);
+        assert(nh.n && strstr(nh.list[0].title,"Token works") && strstr(nh.list[0].body,"zoe"));
+        assert(has_text(scr_page_obj,"Signed in as zoe") && has_text(scr_page_obj,"Saved"));
         assert(!lv_obj_has_flag(scr_forget_row,LV_OBJ_FLAG_HIDDEN));
         shot("scrobble-signed-in.ppm");
         lv_obj_scroll_to_y(lv_obj_get_child(scr_page_obj,1),2000,LV_ANIM_OFF);frame(100);shot("scrobble-page-end.ppm");
