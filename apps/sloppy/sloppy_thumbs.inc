@@ -20,6 +20,7 @@ static struct sc_binding {
     struct sc_image *im;
     lv_obj_t *box, *img;
     struct sc_binding *next;
+    bool temporary;
 } *sc_boxes;
 static size_t sc_bytes, sc_idle;
 static unsigned sc_clock;
@@ -138,13 +139,13 @@ static void sc_deleted(lv_event_t *e)
     sc_idle += sc_cost(im->dsc.header.w);
     sc_evict(0, SC_SPARE);
 }
-static bool sc_attach(lv_obj_t *box, int index, struct sc_image *im)
+static struct sc_binding *sc_attach(lv_obj_t *box, int index, struct sc_image *im)
 {
     struct sc_binding *b = malloc(sizeof *b);
-    if (!b) return false;
+    if (!b) return NULL;
     lv_obj_t *img = lv_image_create(box);
-    if (!img) { free(b); return false; }
-    *b = (struct sc_binding){ im, box, img, sc_boxes };
+    if (!img) { free(b); return NULL; }
+    *b = (struct sc_binding){ im, box, img, sc_boxes, false };
     sc_boxes = b;
     if (!im->refs++) sc_idle -= sc_cost(im->dsc.header.w);
     lv_obj_add_event_cb(img, sc_deleted, LV_EVENT_DELETE, b);
@@ -156,7 +157,7 @@ static bool sc_attach(lv_obj_t *box, int index, struct sc_image *im)
     /* Badges and selection marks added while we waited stay on top. */
     if (lv_obj_get_child_count(box) > (unsigned)index + 1)
         lv_obj_move_to_index(img, index);
-    return true;
+    return b;
 }
 
 static bool sc_queue(lv_obj_t *box, int index, int album, int size)
@@ -176,9 +177,10 @@ static void sc_reclaim(void)
         next = b->next;
         if (lv_obj_is_visible(b->box)) continue;
         if (b->im->epoch != art_epoch || b->im->generation != thumb_generation) continue;
+        if (sl_art_page_moving(b->box)) { sc_trim = true; continue; }
         /* A cache hit can remove the placeholder after we attach. Keep
          * the current stacking position under badges across a trim. */
-        if (sc_queue(b->box, lv_obj_get_index(b->img), b->im->album, b->im->dsc.header.w))
+        if (b->temporary || sc_queue(b->box, lv_obj_get_index(b->img), b->im->album, b->im->dsc.header.w))
             lv_obj_delete(b->img);
     }
     sc_evict(0, 0);
@@ -312,6 +314,7 @@ static bool sc_in_flight(const struct watch *w)
     return false;
 }
 
+/* The same two slots and memory limits apply during a page transition. */
 static void sc_dispatch(struct watch *w, bool ahead)
 {
     if (sc_in_flight(w)) return;
@@ -333,6 +336,60 @@ static void sc_dispatch(struct watch *w, bool ahead)
         return;
     }
     sc_bytes += cost;
+}
+
+static lv_obj_t *sc_temporary(const struct watch *w)
+{
+    if (w->ready)
+        for (struct sc_binding *b = sc_boxes; b; b = b->next)
+            if (b->box == w->box && b->temporary) return b->img;
+    return NULL;
+}
+
+/* A cover tapped in Albums is usually cached at 170 px, while the
+ * individual album and artist grids use 219. Share the existing pixels
+ * for the first picture without satisfying the pending full-size read. */
+static bool sc_borrow(struct watch *w)
+{
+    struct sc_image *im = sc_find(w->album, SL_ART_GRID);
+    if (!im) im = sc_find(w->album, SL_ART_PAGE);
+    if (!im) im = sc_find(w->album, SL_ART_SMALL);
+    if (!im || sc_temporary(w)) return false;
+    struct sc_binding *b = sc_attach(w->box, w->index, im);
+    if (!b) return false;
+    b->temporary = true;
+    lv_obj_set_size(b->img, w->size, w->size);
+    lv_image_set_inner_align(b->img, LV_IMAGE_ALIGN_STRETCH);
+    return true;
+}
+
+bool sl_art_preload_page(lv_obj_t *page, void (*ready)(lv_obj_t *image))
+{
+    if (!sc_timer) return false;
+    bool any = false, borrowed = false;
+    for (int i = 0; i < n_watches; i++)
+    {
+        struct watch *w = &watches[i];
+        if (w->preview != SC_PENDING || (w->size != SL_ART_ROW && w->size != SL_ART_SMALL &&
+                                         w->size != SL_ART_PAGE && w->size != SL_ART_GRID)) continue;
+        lv_obj_t *o = w->box;
+        while (o && o != page) o = lv_obj_get_parent(o);
+        if (!o || !lv_obj_is_visible(w->box)) continue;
+        if (!sc_find(w->album, w->size))
+        {
+            if (sc_borrow(w)) borrowed = true;
+            if (!w->retry_at) sc_dispatch(w, false);
+        }
+        w->ready = ready;
+        any = true;
+    }
+    if (any)
+    {
+        lv_timer_set_period(sc_timer, 16);
+        lv_timer_resume(sc_timer);
+        lv_timer_ready(sc_timer);
+    }
+    return borrowed;
 }
 
 /* Replace the hint on a turn. It lives on pending watches only, so a
@@ -378,7 +435,8 @@ static void sc_poll(lv_timer_t *t)
         if (w->preview != SC_PENDING || (pass && !w->next_row_until)) continue;
         if (w->retry_at && (int32_t)(now - w->retry_at) < 0) { delayed = true; continue; }
         w->retry_at = 0;
-        bool preload = w->preload_until && (int32_t)(w->preload_until - now) > 0;
+        bool preload = (w->preload_until && (int32_t)(w->preload_until - now) > 0) ||
+                       (w->ready && sl_art_page_moving(w->box));
         if (!preload && !lv_obj_is_visible(w->box))
         {
             hidden = true;
@@ -389,12 +447,23 @@ static void sc_poll(lv_timer_t *t)
         struct sc_image *im = sc_find(w->album, w->size);
         if (im)
         {
-            if (!sc_attach(w->box, w->index, im)) { sc_delay(w); delayed = true; continue; }
+            struct sc_binding *b = sc_attach(w->box, w->index, im);
+            if (!b) { sc_delay(w); delayed = true; continue; }
+            void (*ready)(lv_obj_t *) = w->ready;
+            lv_obj_t *old = sc_temporary(w);
+            if (old)
+            {
+                /* The snapshot already shows this cover. The live page
+                 * takes over with sharper pixels, without a second fade. */
+                lv_obj_delete(old);
+                ready = NULL;
+            }
             lv_obj_remove_event_cb(w->box, watch_deleted);
             watches[i--] = watches[--n_watches];
 #if defined(SIMULATOR) || defined(SLOPPY_NET_TEST)
             sl_art_scaled_jobs_made++;
 #endif
+            if (ready) ready(b->img);
             continue;
         }
         sc_dispatch(w, pass != 0);

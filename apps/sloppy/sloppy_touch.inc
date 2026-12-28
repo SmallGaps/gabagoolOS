@@ -26,6 +26,7 @@ static void touch_path_forget(void)
 }
 
 static lv_obj_t *sliding_page(void);
+static void ps_end(void);
 
 /* Only ordinary, vertically scrolling pages. Leave controls, overlays,
  * games and the index rail to their own gesture recognisers. */

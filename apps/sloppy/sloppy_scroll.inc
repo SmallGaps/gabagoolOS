@@ -26,6 +26,24 @@ static void scroll_clip(lv_obj_t *body, lv_area_t *a)
 static int32_t scroll_rows[H];
 static lv_scroll_cache_t scroll_cache = { .rows = scroll_rows, .height = H, .clip_cb = scroll_clip };
 
+/* A slide needs just the page, without the player, clock or HUD. Use
+ * the same clean rows as the live viewport. Repaint any missing rows
+ * in the snapshot only, leaving the live cache intact. */
+static lv_draw_buf_t *scroll_snapshot(lv_obj_t *page)
+{
+    if (!sl_direct || !disp->scroll_cache || !scroll_cache.obj ||
+        lv_obj_get_parent(scroll_cache.obj) != page)
+        return lv_snapshot_take(page, LV_COLOR_FORMAT_RGB565);
+    lv_draw_buf_t *buf = lv_snapshot_create_draw_buf(page, LV_COLOR_FORMAT_RGB565);
+    if (!buf) return NULL;
+    scroll_cache.snapshot = buf;
+    lv_result_t result = lv_snapshot_take_to_draw_buf(page, LV_COLOR_FORMAT_RGB565, buf);
+    scroll_cache.snapshot = NULL;
+    if (result == LV_RESULT_OK) return buf;
+    lv_draw_buf_destroy(buf);
+    return NULL;
+}
+
 static void scroll_cache_forget(void)
 {
     if (disp) disp->scroll_cache = NULL;

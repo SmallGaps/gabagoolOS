@@ -834,6 +834,35 @@ static void slide_input(int x, bool down)
     list_poll(x, 380, down, 16);
 }
 
+/* Compare the entire split screen, including both sides of an odd seam.
+ * The status bar, mini player and performance display are separate. */
+static void slide_pixels(void)
+{
+    lv_draw_buf_t *b = lv_snapshot_take(ps.surface, LV_COLOR_FORMAT_RGB565);
+    assert(b && b->header.stride == W * 2);
+    for (int y = 0; y < H; y++)
+    {
+        const uint16_t *out = (uint16_t *)b->data + y * W;
+        const uint16_t *under = (uint16_t *)ps.buf[0]->data + y * W;
+        const uint16_t *over = (uint16_t *)ps.buf[1]->data + y * W;
+        assert(!memcmp(out, under + W * 3 / 10 - ps.x * 3 / 10, ps.x * 2));
+        assert(!memcmp(out + ps.x, over, (W - ps.x) * 2));
+    }
+    lv_draw_buf_destroy(b);
+}
+
+/* Snapshots can read the scroll cache, but must agree with a fresh
+ * capture, including recently invalidated labels and arriving artwork. */
+static void slide_snapshot(lv_obj_t *p)
+{
+    lv_draw_buf_t *a = scroll_snapshot(p);
+    lv_draw_buf_t *b = lv_snapshot_take(p, LV_COLOR_FORMAT_RGB565);
+    assert(a && b && a->header.stride == W * 2 && b->header.stride == W * 2);
+    assert(!memcmp(a->data, b->data, W * H * 2));
+    lv_draw_buf_destroy(a);
+    lv_draw_buf_destroy(b);
+}
+
 static void count_refresh_request(lv_event_t *e)
 {
     int *requests = lv_event_get_user_data(e);
@@ -876,17 +905,127 @@ static void page_layout_checks(void)
     frame(16);
 }
 
+/* Vary how long the screen takes to present the first step. The
+ * second step must be one frame later on the curve in either case. */
+static void slide_first_flip(void)
+{
+    for (int delay = 6; delay <= 30; delay += 12)
+    {
+        lv_obj_t *p;
+        page_new("Timing", &p);
+        page_push(p);
+        for (int back = 0; back <= 1; back++)
+        {
+            if (back) page_pop();
+            lv_display_refr_timer(lv_display_get_refr_timer(disp));
+            assert(ps.page == p && ps.drawn);
+            int first = ps.x;
+            test_tick += delay;
+            lv_anim_refr_now();
+            int step = back ? ps.x - first : first - ps.x;
+            assert(step >= 45 && step <= 64);
+            frame(400);
+            assert(!ps.page);
+        }
+    }
+}
+
 static void slide_checks(void)
 {
     int depth = npages;
-    songs_page(); frame(400);
-    lv_obj_t *songs = pages[depth], *p;
-    /* Back also works with only live pages under memory pressure. */
+    songs_page();
+    lv_obj_t *songs = pages[depth];
+    /* No clock advance: the very first refresh should show movement.
+     * Bound that step just like the subsequent ones. */
+    assert(ps.page == songs && ps.x < W && W - ps.x <= 64);
+    int x = ps.x, steps = 1;
+    lv_timer_handler();
+    assert(ps.drawn && ps.x == x);
+    slide_pixels();
+    for (int i = 0; i < 20; i++)
+    {
+        frame(16);
+        int now = ps.page ? ps.x : 0;
+        assert(now <= x && x - now <= 64);
+        steps += x != now;
+        x = now;
+    }
+    assert(steps >= 12 && !ps.page);
+    list_rest(top_body(), 3800);
+    frame(300);
+    slide_snapshot(songs);
+    struct song_list_view *v = pm_songs(songs);
+    assert(v && v->indexes[6] >= 0);
+    lv_label_set_text(v->parts[6].title, "Only this line changed");
+    slide_snapshot(songs);
+    frame(500);
+
+    lv_obj_t *p;
+    page_new("Second", &p);
+    page_push(p);
+    frame(400);
+    assert(ps_saved_page == songs && disp->snapshot_owner == songs);
+    lv_draw_buf_t *saved = ps_saved;
+    slide_input(12, true);
+    slide_input(75, true);
+    assert(g_state == G_BACK && ps.dragging && ps.x == 63 && ps.buf[0] == saved);
+    lv_draw_buf_t *over = ps.buf[1];
+    slide_pixels();
+    slide_input(198, true);
+    assert(ps.x == 186);
+    slide_pixels();
+    slide_input(34, true);
+    int released = ps.x;
+    slide_input(34, false);
+    assert(ps.x == released);
+    assert(!ps.dragging && !ps_back && ps.buf[0] == saved && ps.buf[1] == over);
+    frame(350);
+    assert(npages == depth + 2 && !ps.page && lv_obj_get_x(p) == 0);
+
+    /* A timer can invalidate the return picture during the spring.
+     * Start a fresh transition before changing a hidden row. */
+    page_pop();
+    assert(ps_back && ps.x > 0 && ps.x <= 64);
+    lv_timer_handler();
+    assert(ps.drawn);
+    slide_pixels();
+    frame(400);
+    page_new("Second", &p);
+    page_push(p); frame(400);
+    assert(ps_saved_page == songs && disp->snapshot_owner == songs);
+    lv_draw_buf_t *stale = lv_draw_buf_dup(ps_saved);
+    assert(stale);
+    lv_label_set_text(v->parts[6].title, "Changed while covered");
+    assert(!disp->snapshot_owner);
+    slide_input(12, true);
+    slide_input(91, true);
+    assert(ps.dragging && ps.below == songs);
+    /* The changed row must be present in the moving image itself. */
+    lv_draw_buf_t *fresh = lv_snapshot_take(songs, LV_COLOR_FORMAT_RGB565);
+    assert(fresh && fresh->header.stride == W * 2);
+    assert(memcmp(stale->data, fresh->data, W * H * 2));
+    assert(!memcmp(ps.buf[0]->data, fresh->data, W * H * 2));
+    lv_draw_buf_destroy(stale);
+    lv_draw_buf_destroy(fresh);
+    saved = ps.buf[0];
+    over = ps.buf[1];
+    slide_input(333, true);
+    slide_pixels();
+    released = ps.x;
+    slide_input(333, false);
+    assert(ps.x == released);
+    assert(ps_back && npages == depth + 1 && ps.buf[0] == saved && ps.buf[1] == over);
+    frame(400);
+    assert(!ps.page && !ps_saved && pages[depth] == songs && lv_obj_get_x(songs) == 0);
+    scroll_check_pixels();
+
+    /* Running low on memory while a page is open must also drop the
+     * retained picture. In the fallback the actual pages follow Back. */
     page_new("Third", &p);
     page_push(p); frame(400);
     sl_mem_test_kb = 9000;
     slide_input(12, true); slide_input(81, true);
-    assert(g_state == G_BACK && !ps.page && lv_obj_get_x(p) == 69);
+    assert(g_state == G_BACK && !ps.page && !ps_saved && lv_obj_get_x(p) == 69);
     slide_input(282, true); slide_input(282, false);
     frame(400);
     assert(npages == depth + 1 && lv_obj_get_x(songs) == 0);
@@ -925,6 +1064,8 @@ static void slide_checks(void)
     page_pop(); frame(500);
     assert(npages == depth);
 
+    /* Use the actual press fade on a Music tile. The captured page
+     * should be at rest and remain reusable after the release. */
     music_page(); frame(500);
     lv_obj_t *music = pages[npages - 1];
     lv_obj_t *label = find_label(music, "Songs");
@@ -934,10 +1075,11 @@ static void slide_checks(void)
     int tx = (a.x1 + a.x2) / 2, ty = (a.y1 + a.y2) / 2;
     touch_at(tx, ty, true); frame(100); touch_at(tx, ty, false);
     for (int i = 0; i < 22; i++) frame(16);
-    assert(npages == depth + 2 && pages[depth] == music);
-    /* A short, fast flick still commits using the measured panel time. */
+    assert(npages == depth + 2 && ps_saved_page == music && disp->snapshot_owner == music);
+    /* Only the first 28 px reached the UI before it took the pictures.
+     * A short, fast flick still commits using the measured panel time. */
     slide_input(12, true); slide_input(40, true);
-    assert(g_state == G_BACK && lv_obj_get_x(pages[npages - 1]) == 28);
+    assert(ps.dragging && ps.x == 28);
     t_sample(70, 380, true, test_tick + 8);
     t_sample(102, 380, true, test_tick + 16);
     t_sample(0, 0, false, test_tick + 22);
@@ -964,7 +1106,7 @@ static void slide_checks(void)
         t_sample(200, 380, true, test_tick + 60);
         list_poll(200, 380, true, 60);
         slide_input(215, true);
-        assert(g_state == G_BACK);
+        assert(ps.dragging);
         int dt = slow ? 210 : 44;
         t_sample(250, 380, true, test_tick + dt - 3);
         t_sample(0, 0, false, test_tick + dt);
@@ -988,11 +1130,11 @@ static void slide_checks(void)
             list_poll(212, y, true, 25);
             t_sample(252, y, true, test_tick + 23);
             list_poll(252, y, true, 23);
-            assert(g_state == G_BACK && lv_obj_get_x(p) == 100);
+            assert(ps.dragging && ps.x == 100);
             list_poll(252, y, true, 16);
-            assert(lv_obj_get_x(p) > 100 && lv_obj_get_x(p) <= 100 + TOUCH_LEAD_PX);
+            assert(ps.x > 100 && ps.x <= 100 + TOUCH_LEAD_PX);
             list_poll(252, y, true, 60);
-            assert(lv_obj_get_x(p) == 100);
+            assert(ps.x == 100);
         }
         t_sample(322, y, true, test_tick + 48);
         t_sample(0, 0, false, test_tick + 71);
@@ -1000,7 +1142,8 @@ static void slide_checks(void)
         assert(npages == depth && ps_back);
         frame(400);
     }
-    /* Continue from the visible edge even when the last report trails it. */
+    /* Without snapshots the live page also starts its animation from
+     * the actual visible edge, even when the last report trails it. */
     sl_mem_test_kb = 9000;
     page_new("Fallback", &p);
     page_push(p); frame(400);
@@ -1014,7 +1157,7 @@ static void slide_checks(void)
     assert(npages == depth && lv_obj_get_style_x(p, 0) >= edge);
     frame(400);
     sl_mem_test_kb = 0;
-    printf("PASS: Back gesture direction, endpoints, release, interruption and low memory.\n");
+    printf("PASS: page slide pacing, pixels, gesture cancellation, hidden changes, commit and low memory.\n");
 }
 
 /* Start moving before either the opening or the closing picture settles. */
@@ -1393,6 +1536,84 @@ static void song_positions(void)
     sl_lib.albums[0] = saved;
 }
 
+/* The queued image must reach the moving picture, not just the live
+ * object that replaces it. Exercise a cold arrival on each album route. */
+static void album_slide_checks(void)
+{
+    int depth = npages;
+    bool badges = global_settings.sloppy_album_badges;
+    global_settings.sloppy_album_badges = true;
+    assert(tg_ready());
+    for (int kind = 0; kind < 5; kind++)
+    {
+        test_sc_tick(NULL);
+        if (kind == 0) albums_page();
+        if (kind == 1) artist_page(0);
+        if (kind == 2) tartist_page(0);
+        if (kind == 3) album_page(0);
+        if (kind == 4) songs_page();
+        assert(ps.page && test_sc_n);
+        lv_timer_pause(test_sc_timer);
+        int queued = 0;
+        for (int i = 0; i < test_sc_n; i++) queued += test_sc[i].ready != NULL;
+        assert(queued && (kind || queued < test_sc_n));  /* off-screen rows wait */
+        if (kind == 3) frame(112);     /* arrives late, with part of the cover in view */
+        static uint16_t before[W * H];
+        memcpy(before, ps.buf[1]->data, sizeof before);
+        test_sc_tick(NULL);
+        assert(memcmp(before, ps.buf[1]->data, sizeof before));
+        if (kind == 3)
+        {
+            assert(ps.n_covers == 1);
+            frame(64);
+            assert(ps.page);
+            frame(48);
+        }
+        else
+        {
+            /* The clipped updates must match a clean draw, including
+             * rounded corners, badges and the partly visible last row. */
+            lv_draw_buf_t *full = lv_snapshot_take(ps.page, LV_COLOR_FORMAT_RGB565);
+            assert(full && !memcmp(full->data, ps.buf[1]->data, sizeof before));
+            lv_draw_buf_destroy(full);
+            assert(!ps.n_covers);
+            frame(300);
+        }
+        assert(!ps.page && !ps.n_covers);
+        lv_timer_resume(test_sc_timer);
+        page_pop(); frame(400);
+        assert(npages == depth);
+    }
+
+    /* Back can be held in one place long after a normal slide ends.
+     * Both sides still need their covers, even if Back is cancelled. */
+    test_sc_tick(NULL);
+    artist_page(0);
+    lv_timer_pause(test_sc_timer);
+    frame(400);
+    album_page(0);
+    frame(400);
+    slide_input(12, true);
+    slide_input(240, true);
+    frame(500);
+    assert(ps.dragging && ps.x == 228);
+    uint16_t left = pixels[380 * W + 60], right = pixels[220 * W + 452];
+    test_sc_tick(NULL);
+    frame(SL_T_FAST + 16);
+    assert(ps.dragging && ps.x == 228);
+    assert(left != pixels[380 * W + 60] && right != pixels[220 * W + 452]);
+    slide_pixels();
+    slide_input(24, true);
+    slide_input(24, false);
+    frame(400);
+    assert(!ps.page && !ps.n_covers && npages == depth + 2);
+    lv_timer_resume(test_sc_timer);
+    page_pop(); frame(400);
+    page_pop(); frame(400);
+    global_settings.sloppy_album_badges = badges;
+    printf("PASS: album grid, both artist lists, album detail and Songs show covers during the slide.\n");
+}
+
 static void album_grid_checks(void)
 {
     struct album_grid_view *v = album_view;
@@ -1581,7 +1802,9 @@ static void scroll_tests(void)
     c_scale_lib();
     list_during_slide();
     page_layout_checks();
+    slide_first_flip();
     slide_checks();
+    album_slide_checks();
     songs_page(); frame(500);
     song_contacts(pm_songs(pages[npages - 1]));
     list_contacts(top_body());

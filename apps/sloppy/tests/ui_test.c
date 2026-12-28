@@ -1160,19 +1160,29 @@ bool search_albumart_files(const struct mp3entry *id3, const char *size_string, 
 { (void)id3; (void)size_string; if (!test_folder_cover) return false; strlcpy(buf, test_folder_cover, buflen); return true; }
 bool sl_art_apply_scaled(lv_obj_t *c, int a, int size) {return test_cover_attach(c,a,size);}
 /* the live tiles' covers come a little later, as from sloppy_art.c's reader thread: 100 ms on */
-static struct { lv_obj_t *box; int a, size; } test_sc[8];
+static struct { lv_obj_t *box; int a, size; uint32_t index; void (*ready)(lv_obj_t *); } test_sc[8];
 static int test_sc_n, test_sc_made;
 static lv_timer_t *test_sc_timer;
 static void test_sc_gone(lv_event_t *e) { lv_obj_t *o=lv_event_get_target(e); for(int i=0;i<test_sc_n;i++) if(test_sc[i].box==o) test_sc[i].box=NULL; }
 static void test_sc_tick(lv_timer_t *t) {
     (void)t;
-    for(int i=0;i<test_sc_n;i++) if(test_sc[i].box){lv_obj_remove_event_cb(test_sc[i].box,test_sc_gone);test_cover_attach(test_sc[i].box,test_sc[i].a,test_sc[i].size);test_sc_made++;}
+    for(int i=0;i<test_sc_n;i++) if(test_sc[i].box){
+        lv_obj_t *box = test_sc[i].box;
+        lv_obj_remove_event_cb(box,test_sc_gone);
+        if(test_cover_attach(box,test_sc[i].a,test_sc[i].size) && test_sc[i].ready) {
+            lv_obj_t *img=lv_obj_get_child(box,-1);
+            if(lv_obj_get_child_count(box)>test_sc[i].index+1) lv_obj_move_to_index(img,test_sc[i].index);
+            test_sc[i].ready(img);
+        }
+        test_sc_made++;
+    }
     test_sc_n=0;
 }
 bool sl_art_apply_scaled_async(lv_obj_t *c, int a, int size) {
     if(a<0) return false;
     if(test_sc_n==8) return test_cover_attach(c,a,size);   /* all busy: at once, as the real one does */
-    test_sc[test_sc_n].box=c;test_sc[test_sc_n].a=a;test_sc[test_sc_n].size=size;test_sc_n++;
+    test_sc[test_sc_n].box=c;test_sc[test_sc_n].a=a;test_sc[test_sc_n].size=size;
+    test_sc[test_sc_n].index=lv_obj_get_child_count(c);test_sc[test_sc_n].ready=NULL;test_sc_n++;
     lv_obj_add_event_cb(c,test_sc_gone,LV_EVENT_DELETE,NULL);
     if(!test_sc_timer) test_sc_timer=lv_timer_create(test_sc_tick,100,NULL);
     return true;
@@ -1180,6 +1190,15 @@ bool sl_art_apply_scaled_async(lv_obj_t *c, int a, int size) {
 unsigned sl_art_made;
 void sl_art_trim_previews(void) {}
 void sl_art_preload_tile(lv_obj_t *back) { (void)back; }
+bool sl_art_preload_page(lv_obj_t *page, void (*ready)(lv_obj_t *)) {
+    for(int i=0;i<test_sc_n;i++){
+        lv_obj_t *o=test_sc[i].box;
+        while(o && o!=page)o=lv_obj_get_parent(o);
+        if(o && lv_obj_is_visible(test_sc[i].box))
+            test_sc[i].ready=ready;
+    }
+    return false;
+}
 static lv_obj_t *hinted_covers[3];
 static int hinted_count, hint_calls;
 void sl_art_next_row(lv_obj_t *const *covers, int count) {
@@ -3398,10 +3417,14 @@ static void artist_photo_checks(void) {
                             "Volume and balance stay; the DAC sets them itself."), "\u05d0\u05d5\u05ea\u05dd\u00a0\u05d1\u05e2\u05e6\u05de\u05d5."));   /* "אותם בעצמו." */
         global_settings.sloppy_language = l0; appearance_reload(NULL); frame(600); while (npages > 1) { page_pop(); frame(300); }
     }
-    /* a photo: on the page within three asks, the amount line under it, centred */
+    /* The photo is collected within three asks. A moving snapshot must
+     * keep the album positions stable until the live page takes over. */
     artist_photo_file("/Music/Mira Sol/", "Artist.JPG");
-    artist_page(0); frame(60); frame(60); frame(60); frame(60);
+    artist_page(0); frame(60); frame(60); frame(60);
     body = lv_obj_get_child(pages[npages - 1], 1);
+    assert(test_artist_made == made + 1);
+    if (ps.page) assert(lv_obj_get_child_count(body) == n0);
+    frame(60); frame(60); frame(SL_T_SLOW + 16);
     lv_obj_t *img = find_image(body); assert(img && test_artist_made == made + 1 && lv_obj_get_child_count(body) == n0 + 1);
     lv_obj_update_layout(body);
     lv_area_t ia, ma; lv_obj_get_coords(img, &ia); lv_obj_get_coords(amount = lv_obj_get_child(body, 1), &ma);
@@ -5174,7 +5197,7 @@ int main(void) {
         assert(npages==1 && !ps.page);
         sl_mem_test_kb=16384;
         sl_library_page();for(int i=0;i<30;i++)frame(16);
-        page_pop();assert(ps.page && ps.img[0] && ps.img[1]);
+        page_pop();assert(ps.page && ps.surface && ps.buf[0] && ps.buf[1]);
         for(int i=0;i<30;i++)frame(16);assert(npages==1 && !ps.page);
         sl_mem_test_kb=9000;
         sl_library_page();for(int i=0;i<30;i++)frame(16);assert(!ps.page);   /* the push too */

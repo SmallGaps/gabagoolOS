@@ -242,6 +242,10 @@ bool sl_art_apply_scaled_async(lv_obj_t *cover_box, int album, int size);
 /* Written and consumed only on the UI thread. */
 void sl_art_trim_previews(void);
 void sl_art_preload_tile(lv_obj_t *back);
+/* Start the incoming viewport before a slide hides its live objects.
+ * True if a cached cover was added to the page during preparation. */
+bool sl_art_preload_page(lv_obj_t *page, void (*ready)(lv_obj_t *image));
+bool sl_art_page_moving(lv_obj_t *box);
 void sl_art_next_row(lv_obj_t *const *covers, int count);
 void sl_art_prefer(int album);   /* make this album's art next (Cover Flow's neighbours) */
 const char *sl_art_src(int album, int size);   /* "R:<path>" of a made thumbnail, or NULL */

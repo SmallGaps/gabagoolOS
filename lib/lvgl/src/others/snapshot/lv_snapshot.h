@@ -67,6 +67,11 @@ lv_result_t lv_snapshot_reshape_draw_buf(lv_obj_t * obj, lv_draw_buf_t * draw_bu
  */
 lv_result_t lv_snapshot_take_to_draw_buf(lv_obj_t * obj, lv_color_format_t cf, lv_draw_buf_t * draw_buf);
 
+/** Refresh part of an existing RGB565 snapshot. The area is in object-tree
+ * coordinates, as returned by lv_obj_get_coords. The root must still fit
+ * the same buffer, but may have moved since the snapshot was taken. */
+lv_result_t lv_snapshot_update_area(lv_obj_t * obj, lv_draw_buf_t * draw_buf, const lv_area_t * area);
+
 /**
  * @deprecated Use `lv_draw_buf_destroy` instead.
  *

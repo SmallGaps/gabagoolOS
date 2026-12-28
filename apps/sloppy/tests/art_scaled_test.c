@@ -60,6 +60,7 @@ static lv_timer_cb_t poll_cb;
 static void *cur_user;
 static lv_obj_t *cur_obj;
 static bool paused;
+static bool moving;
 static lv_obj_t *hidden;
 static uint32_t tick, period;
 uint32_t lv_tick_get(void) { return tick; }
@@ -67,11 +68,13 @@ void lv_timer_set_period(lv_timer_t *t, uint32_t ms) { (void)t; period = ms; }
 static int badge_index = -1, badges;
 void lv_timer_pause(lv_timer_t *t) { (void)t; paused = true; }
 void lv_timer_resume(lv_timer_t *t) { (void)t; paused = false; }
+void lv_timer_ready(lv_timer_t *t) { (void)t; }
 bool lv_obj_is_visible(const lv_obj_t *o) { return o != hidden; }
 int32_t lv_obj_get_index(const lv_obj_t *o) { (void)o; return 0; }
 uint32_t lv_obj_get_child_count(const lv_obj_t *o) { (void)o; return badges + 1; }
 void lv_obj_move_to_index(lv_obj_t *o, int32_t i) { (void)o; badge_index = i; }
 #define BOX(i) ((lv_obj_t *)&boxes[i])
+bool sl_art_page_moving(lv_obj_t *box) { return moving && box == BOX(14); }
 lv_obj_t *lv_obj_get_parent(const lv_obj_t *o) { return o == BOX(14) ? BOX(15) : NULL; }
 void *lv_event_get_target(lv_event_t *e) { (void)e; return cur_obj; }
 void *lv_event_get_user_data(lv_event_t *e) { (void)e; return cur_user; }
@@ -79,6 +82,8 @@ void lv_fs_drv_init(lv_fs_drv_t *d) { memset(d, 0, sizeof *d); }
 void lv_fs_drv_register(lv_fs_drv_t *d) { (void)d; }
 void lv_image_cache_drop(const void *s) { (void)s; }
 lv_obj_t *lv_image_create(lv_obj_t *p) { assert(n_imgs < 32); img_of[n_imgs].parent = p; return (lv_obj_t *)&imgs[n_imgs++]; }
+void lv_obj_set_size(lv_obj_t *o, int32_t w, int32_t h) { (void)o; assert(w == h && w == SL_ART_GRID); }
+void lv_image_set_inner_align(lv_obj_t *o, lv_image_align_t a) { (void)o; assert(a == LV_IMAGE_ALIGN_STRETCH); }
 void lv_image_set_src(lv_obj_t *o, const void *s) { img_of[(char *)o - imgs].src = s; }
 lv_event_dsc_t *lv_obj_add_event_cb(lv_obj_t *o, lv_event_cb_t c, lv_event_code_t f, void *u)
 { (void)f; assert(n_evs < 64); evs[n_evs].o = o; evs[n_evs].cb = c; evs[n_evs].user = u; n_evs++; return NULL; }
@@ -152,6 +157,60 @@ static void *let_fifo_go(void *arg)
         if (fd >= 0) close(fd);
     }
     return NULL;
+}
+
+static int arrivals;
+static void arrived(lv_obj_t *img) { assert(img == (lv_obj_t *)&imgs[n_imgs - 1]); arrivals++; }
+
+static void page_covers(void)
+{
+    char path[72], real[600];
+    for (int i = 0; i < 2; i++)
+    {
+        int size = i ? SL_ART_GRID : SL_ART_PAGE;
+        thumb_path(path, sizeof path, 1, size);
+        snprintf(real, sizeof real, "%s%s", root, path);
+        put_thumb(real, size, i ? 0x4567 : 0x1234);
+    }
+    /* Only the incoming page's visible covers start. They keep loading
+     * after the live page moves out of view for the snapshot slide. */
+    lv_obj_t *cover = BOX(14), *page = BOX(15);
+    hidden = cover;
+    assert(sl_art_apply_scaled_async(cover, 1, SL_ART_PAGE));
+    assert(!sl_art_preload_page(page, arrived));
+    assert(jobs_in(SC_FREE) == SC_JOBS);
+    hidden = NULL;
+    sl_art_preload_page(BOX(3), arrived);
+    assert(jobs_in(SC_FREE) == SC_JOBS);
+    assert(!sl_art_preload_page(page, arrived));
+    assert(jobs_in(SC_FREE) == SC_JOBS - 1);
+    moving = true;
+    tick += 1000;   /* a Back gesture held much longer than a normal slide */
+    hidden = cover;
+    poll_when_done();
+    assert(arrivals == 1 && !n_watches && images_in(cover) == 1);
+    int tile = n_imgs - 1;
+
+    /* A differently sized copy is already on screen. Borrow it before
+     * polling, release the tile, then upgrade without stacking images. */
+    hidden = NULL;
+    assert(sl_art_apply_scaled_async(cover, 1, SL_ART_GRID));
+    assert(sl_art_preload_page(page, arrived));
+    assert(n_imgs == tile + 2 && img_of[tile].src == img_of[tile + 1].src);
+    lv_obj_delete((lv_obj_t *)&imgs[tile]);
+    assert(images_in(cover) == 1 && sc_boxes->temporary && sc_boxes->im->refs == 1);
+    assert(*(const uint16_t *)sc_boxes->im->dsc.data == 0x1234);
+    hidden = cover;
+    sc_reclaim();
+    assert(sc_trim && images_in(cover) == 1 && n_watches == 1);
+    poll_when_done();
+    assert(arrivals == 1 && !n_watches && images_in(cover) == 1);
+    assert(!sc_boxes->temporary && *(const uint16_t *)sc_boxes->im->dsc.data == 0x4567);
+    lv_obj_delete(sc_boxes->img);
+    moving = false;
+    hidden = NULL;
+    sl_art_trim_previews();
+    assert(!sc_boxes && !sc_live && !sc_bytes);
 }
 
 int main(int argc, char **argv)
@@ -331,6 +390,8 @@ int main(int argc, char **argv)
     delete_obj((lv_obj_t *)&imgs[n_imgs-1]); sl_art_trim_previews();
     printf("PASS: low memory pauses read-ahead without delaying the visible cover\n");
 
+    page_covers();
+    printf("PASS: visible album covers load during slides and reuse the selected thumbnail\n");
 
     /* A library change can reuse the same album index and box. */
     assert(sl_art_apply_scaled_async(BOX(10),1,SL_ART_ROW));

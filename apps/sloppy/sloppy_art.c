@@ -1690,6 +1690,7 @@ static struct watch {
     uint16_t index;
     uint8_t preview;
     uint32_t retry_at, preload_until, next_row_until;
+    void (*ready)(lv_obj_t *image);
 } watches[512];
 static int n_watches;
 

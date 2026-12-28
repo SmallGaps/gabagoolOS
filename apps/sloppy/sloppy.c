@@ -852,7 +852,7 @@ static int touch_lead(bool horizontal);
 static int touch_unseen(void);
 static bool sw_tracking(void);
 static bool sw_attached(lv_obj_t *o);
-static void ps_end(void);
+static void back_begin(void);
 static void ps_abort_drag(void);
 static void back_drag(int dx);
 static void back_release(int dx, int vx);
@@ -1164,7 +1164,7 @@ static void touch_dispatch(lv_indev_t *indev, lv_indev_data_t *data, bool down, 
              * is about to take it for a swipe of its own. */
             g_state = G_BACK;
             lv_indev_reset(indev, NULL);
-            ps_end();
+            back_begin();
         }
         else if (g_state == G_UNDECIDED)
         {
@@ -1220,7 +1220,7 @@ static void touch_dispatch(lv_indev_t *indev, lv_indev_data_t *data, bool down, 
                 {
                     g_state = G_BACK;
                     lv_indev_reset(indev, NULL);      /* cancel press, no click */
-                    ps_end();
+                    back_begin();
                 }
                 else
                     g_state = G_LVGL;
@@ -2335,14 +2335,24 @@ static void ui_reveal_page(lv_obj_t *p)
         ui_reveal_item(lv_obj_get_child(body, i), 45 + i * 30);
 }
 
-/* A push slides two pictures, not two pages: each page is drawn once into
- * a snapshot and the frames between only move the pictures. A live slide
- * redrew both pages' every row, shadow and corner each frame, about 50 ms
- * a frame on the R1; a picture is a copy. (The Zune theme keeps the live
- * slide: its big titles trail the page.) */
-static struct { lv_obj_t *img[2], *page, *below; lv_draw_buf_t *buf[2]; } ps;
+/* Capture each page once per transition, including interactive back
+ * gestures. Zune keeps its live parallax and low memory stays live. */
+static struct {
+    lv_obj_t *surface, *page, *below;
+    lv_draw_buf_t *buf[2];
+    /* At most a viewport of old cover pixels, only until the slide ends. */
+    struct {
+        lv_draw_buf_t *old;
+        lv_area_t area;
+        uint32_t born;
+        int side;
+    } covers[8];
+    unsigned n_covers;
+    int x;
+    bool dragging, drawn;
+} ps;
 static void ps_gone_cb(lv_event_t *e);
-static long sl_mem_available_kb(void);
+static lv_draw_buf_t *scroll_snapshot(lv_obj_t *page);
 static bool sl_mem_room(long need_kb, const char *why);
 static bool sl_app_room(long need_kb, const char *app);
 #define SL_MEM_SWAP_KB 4096   /* free memory the R1 swapped under (its logs: 3.7-4.3 MB): nothing optional below it */
@@ -2357,139 +2367,341 @@ static long sl_mem_floor_kb(void);
  * /proc (the desk). */
 #define PS_KB ((long)W * H * 2 * 2 / 1024)
 #define PS_SPARE_KB 4096
-static bool ps_room(void)
+static bool ps_room(bool saved)
 {
     long kb = sl_mem_available_kb();
-    return kb < 0 || kb - PS_KB >= sl_mem_floor_kb() + PS_SPARE_KB;
+    /* The retained picture will either be used or freed before capture. */
+    long need = saved ? PS_KB / 2 : PS_KB;
+    return kb < 0 || kb - need >= sl_mem_floor_kb() + PS_SPARE_KB;
 }
 static bool ps_back;                     /* the slide is a pop: ps.page goes at the end */
-static lv_obj_t *sliding_page(void) { return ps_back ? ps.below : ps.page; }
+static lv_obj_t *sliding_page(void)
+{
+    return ps_back ? ps.below : ps.page;
+}
+
+/* The two opaque pictures meet at one edge. Clip the lower picture
+ * there too: every pixel is copied only once, and moving the edge does
+ * not force a layout of the screen. Mini player and HUD stay live. */
+#include "src/core/lv_obj_event_private.h"
+#include "src/misc/lv_area_private.h"
+#include "src/display/lv_display_private.h"
+static void ps_cover(lv_event_t *e)
+{
+    lv_cover_check_info_t *info = lv_event_get_param(e);
+    if (info->res == LV_COVER_RES_MASKED) return;
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_current_target(e), &a);
+    if (lv_area_is_in(info->area, &a, 0)) info->res = LV_COVER_RES_COVER;
+}
+static int page_under_x(int x) { return -W * 3 / 10 + x * 3 / 10; }
+static void ps_draw(lv_event_t *e)
+{
+    ps.drawn = true;
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t clip = layer->_clip_area;
+    for (int i = 0; i < 2; i++)
+    {
+        lv_area_t part = clip;
+        if (i) part.x1 = LV_MAX(part.x1, ps.x);
+        else part.x2 = LV_MIN(part.x2, ps.x - 1);
+        if (part.x1 > part.x2) continue;
+        int x = i ? ps.x : page_under_x(ps.x);
+        lv_area_t at = { x, 0, x + W - 1, H - 1 };
+        lv_draw_image_dsc_t d;
+        lv_draw_image_dsc_init(&d);
+        d.src = ps.buf[i];
+        layer->_clip_area = part;
+        lv_draw_image(layer, &d, &at);
+        for (unsigned k = 0; k < ps.n_covers; k++)
+        {
+            if (ps.covers[k].side != i) continue;
+            uint32_t age = lv_tick_elaps(ps.covers[k].born);
+            if (age >= SL_T_FAST) continue;
+            lv_area_t a = ps.covers[k].area;
+            lv_area_move(&a, x, 0);
+            d.src = ps.covers[k].old;
+            d.opa = LV_OPA_COVER - age * LV_OPA_COVER / SL_T_FAST;
+            lv_draw_image(layer, &d, &a);
+        }
+    }
+    layer->_clip_area = clip;
+}
+static void ps_move(void *obj, int32_t x)
+{
+    if (ps.x == x) return;
+    ps.x = x;
+    lv_obj_invalidate(obj);
+    lv_timer_ready(lv_display_get_refr_timer(disp));
+}
+
+/* Keep at most the most recent lower picture (750 KiB). Its owner
+ * stays registered for deletion. A new page, a changed descendant,
+ * screen-off or memory pressure rules out using it for Back. */
+static lv_obj_t *ps_saved_page;
+static lv_draw_buf_t *ps_saved;
+static void ps_forget(void)
+{
+    if (disp) disp->snapshot_owner = NULL;
+    if (ps_saved_page) lv_obj_remove_event_cb(ps_saved_page, ps_gone_cb);
+    if (ps_saved) lv_draw_buf_destroy(ps_saved);
+    ps_saved_page = NULL;
+    ps_saved = NULL;
+}
+static void ps_dispose(void)
+{
+    disp->snapshot_owner = NULL;
+    if (ps.surface) lv_obj_delete(ps.surface);
+    for (unsigned k = 0; k < ps.n_covers; k++) lv_draw_buf_destroy(ps.covers[k].old);
+    for (int i = 0; i < 2; i++)
+        if (ps.buf[i]) lv_draw_buf_destroy(ps.buf[i]);
+    memset(&ps, 0, sizeof ps);
+    ps_back = false;
+}
 static void ps_end(void)
 {
     if (!ps.page) return;
-    if (ps_back)
+    lv_obj_t *p = ps.page, *below = ps.below;
+    bool back = ps_back;
+    lv_obj_remove_event_cb(p, ps_gone_cb);
+    if (!back && disp->snapshot_owner == below)
     {
-        ps_back = false;
-        lv_obj_t *gone = ps.page;
-        for (int i = 0; i < 2; i++) lv_anim_delete(ps.img[i], NULL);
-        lv_obj_remove_event_cb(ps.page, ps_gone_cb);
-        lv_obj_remove_event_cb(ps.below, ps_gone_cb);
-        lv_obj_set_x(ps.below, 0);
-        ps.page = ps.below = NULL;
-        for (int i = 0; i < 2; i++)
+        ps_saved_page = below;
+        ps_saved = ps.buf[0];
+        ps.buf[0] = NULL;
+    }
+    else lv_obj_remove_event_cb(below, ps_gone_cb);
+    ps_dispose();
+    if (back)
+    {
+        lv_obj_set_x(below, 0);
+        lv_obj_delete(p);
+    }
+    else
+    {
+        lv_obj_set_x(p, 0);
+        lv_obj_set_x(below, page_under_x(0));
+        lv_obj_add_flag(below, LV_OBJ_FLAG_HIDDEN);
+        if (ps_saved_page)
         {
-            lv_obj_delete(ps.img[i]);
-            lv_draw_buf_destroy(ps.buf[i]);
-            ps.img[i] = NULL; ps.buf[i] = NULL;
+            lv_obj_update_layout(below);
+            disp->snapshot_owner = below;
         }
-        lv_obj_delete(gone);
-        return;
     }
-    for (int i = 0; i < 2; i++)
-    {
-        if (ps.img[i]) { lv_anim_delete(ps.img[i], NULL); lv_obj_delete(ps.img[i]); }
-        if (ps.buf[i]) lv_draw_buf_destroy(ps.buf[i]);
-        ps.img[i] = NULL; ps.buf[i] = NULL;
-    }
-    lv_obj_set_x(ps.page, 0);
-    lv_obj_set_x(ps.below, -W * 3 / 10);
-    lv_obj_add_flag(ps.below, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_remove_event_cb(ps.page, ps_gone_cb);
-    lv_obj_remove_event_cb(ps.below, ps_gone_cb);
-    ps.page = ps.below = NULL;
 }
+static void ps_abort_drag(void) { if (ps.dragging) ps_end(); }
 static void ps_done_cb(lv_anim_t *a) { (void)a; ps_end(); }
-/* a page deleted while it slides (page_bring_back, a theme change): the
- * pictures go with it */
+/* A page can disappear while it slides (page_bring_back, a theme change). */
 static void ps_gone_cb(lv_event_t *e)
 {
     lv_obj_t *o = lv_event_get_target(e);
+    if (o == ps_saved_page)
+    {
+        ps_saved_page = NULL;  /* LVGL owns the callback list during deletion */
+        ps_forget();
+        return;
+    }
     if (o != ps.page && o != ps.below) return;
     lv_obj_t *other = o == ps.page ? ps.below : ps.page;
     bool back = ps_back;
-    ps.page = ps.below = NULL;
-    ps_back = false;
+    ps_dispose();
+    lv_obj_remove_event_cb(other, ps_gone_cb);
+    /* Going back, the page above is out of the stack already. */
+    if (back && (!npages || other != pages[npages - 1])) { lv_obj_delete(other); return; }
+    lv_obj_set_x(other, npages && other == pages[npages - 1] ? 0 : page_under_x(0));
+}
+
+/* A click starts the release fade just before it opens the page.
+ * Finish that press before capturing the parent. Otherwise its picture
+ * shows the highlight, then becomes stale on the very next frame. */
+#include "src/core/lv_obj_private.h"
+#include "src/core/lv_obj_style_private.h"
+static void ps_finish_press(lv_obj_t *below)
+{
+    if (!touch || lv_indev_active() != touch || lv_indev_get_state(touch) != LV_INDEV_STATE_RELEASED) return;
+    lv_obj_t *hit = lv_indev_get_active_obj();
+    lv_obj_t *ancestor = hit;
+    while (ancestor && ancestor != below) ancestor = lv_obj_get_parent(ancestor);
+    if (!ancestor) return;
+    for (lv_obj_t *o = hit; o && o != below; o = lv_obj_get_parent(o))
+    {
+        if (lv_obj_get_style_transition(o, 0) != &press_out) continue;
+        for (unsigned i = 0; i < o->style_cnt; i++)
+            if (o->styles[i].is_trans && o->styles[i].selector == LV_PART_MAIN)
+            {
+                lv_obj_remove_style(o, o->styles[i].style, LV_PART_MAIN);
+                break;
+            }
+    }
+}
+
+/* The live pages are off screen while the two snapshots move. Keep
+ * arriving covers in the picture, including their badges and clipping. */
+static lv_obj_t *ps_art_page(lv_obj_t *obj)
+{
+    if (!ps.page) return NULL;
+    while (obj && obj != ps.page && obj != ps.below) obj = lv_obj_get_parent(obj);
+    return obj;
+}
+
+bool sl_art_page_moving(lv_obj_t *box)
+{
+    if (ps.page) return ps_art_page(box) != NULL;
+    if (!npages) return false;
+    while (box && box != pages[npages - 1]) box = lv_obj_get_parent(box);
+    return box && lv_anim_get(box, (lv_anim_exec_xcb_t)lv_obj_set_x);
+}
+
+static void ps_art_opacity(void *img, int32_t opa)
+{
+    lv_obj_set_style_image_opa(img, opa, 0);
+    if (ps.dragging && ps_art_page(img)) lv_obj_invalidate(ps.surface);
+}
+
+static void ps_art_ready(lv_obj_t *img)
+{
+    lv_obj_t *p = ps_art_page(img);
+    if (p)
+    {
+        lv_obj_update_layout(p);
+        lv_area_t area, page;
+        lv_obj_get_coords(img, &area);
+        lv_obj_get_coords(p, &page);
+        if (!lv_area_intersect(&area, &area, &page)) return;
+        lv_area_t a = area;
+        lv_area_move(&a, -page.x1, -page.y1);
+        /* Repaint each rectangle once. If it had already come on screen,
+         * fade out its old pixels over the finished picture. */
+        int side = p == ps.page;
+        bool exposed = side ? a.x1 < W - ps.x :
+                       a.x1 + page_under_x(ps.x) < ps.x && a.x2 + page_under_x(ps.x) >= 0;
+        lv_draw_buf_t *old = NULL;
+        if (ps.drawn && exposed && ps.n_covers < ARRAYLEN(ps.covers))
+        {
+            old = lv_draw_buf_create(lv_area_get_width(&a), lv_area_get_height(&a),
+                                     LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
+            if (old) lv_draw_buf_copy(old, NULL, ps.buf[side], &a);
+        }
+        if (lv_snapshot_update_area(p, ps.buf[side], &area) != LV_RESULT_OK)
+        {
+            if (old) lv_draw_buf_destroy(old);
+            return;
+        }
+        lv_obj_invalidate(ps.surface);
+        if (!old) return;
+        unsigned k = ps.n_covers++;
+        ps.covers[k].old = old;
+        ps.covers[k].area = a;
+        ps.covers[k].born = lv_tick_get();
+        ps.covers[k].side = side;
+    }
+    else if (!lv_obj_is_visible(lv_obj_get_parent(img)) || lv_indev_get_scroll_obj(touch)) return;
+    /* Continue from the same opacity if the slide ends during the fade. */
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, img);
+    lv_anim_set_values(&a, LV_OPA_TRANSP, LV_OPA_COVER);
+    lv_anim_set_duration(&a, SL_T_FAST);
+    lv_anim_set_exec_cb(&a, ps_art_opacity);
+    lv_anim_start(&a);
+}
+
+static bool ps_prepare(lv_obj_t *p, lv_obj_t *below, int x, bool returning)
+{
+    if (ps.page) return false;
+    bool use = !sl_zune() && ps_room(ps_saved != NULL);
+    if (use && returning && ps_saved_page == below && disp->snapshot_owner == below)
+    {
+        ps.buf[0] = ps_saved;
+        ps_saved = NULL;
+    }
+    ps_forget();
+    if (returning) lv_obj_remove_flag(below, LV_OBJ_FLAG_HIDDEN);
+    if (!use)
+    {
+        if (!returning)
+        {
+            lv_obj_update_layout(p);
+            sl_art_preload_page(p, ps_art_ready);
+        }
+        return false;
+    }
+    if (!returning) ps_finish_press(below);
+    if (lv_obj_get_style_x(p, 0)) lv_obj_set_x(p, 0);
+    if (lv_obj_get_style_x(below, 0)) lv_obj_set_x(below, 0);
+    lv_obj_update_layout(p);
+    if (sl_art_preload_page(returning ? below : p, ps_art_ready) && ps.buf[0])
+    {
+        /* The saved Back picture predates the borrowed cover. */
+        lv_draw_buf_destroy(ps.buf[0]);
+        ps.buf[0] = NULL;
+    }
     for (int i = 0; i < 2; i++)
     {
-        if (ps.img[i]) { lv_anim_delete(ps.img[i], NULL); lv_obj_delete(ps.img[i]); }
-        if (ps.buf[i]) lv_draw_buf_destroy(ps.buf[i]);
-        ps.img[i] = NULL; ps.buf[i] = NULL;
+        if (ps.buf[i]) continue;
+        lv_draw_buf_t *b = ps.buf[i] = scroll_snapshot(i ? p : below);
+        if (!b || b->header.w != W || b->header.h != H)
+        {
+            ps_dispose();
+            return false;                 /* no memory: the live slide */
+        }
     }
-    if (!other) return;
-    lv_obj_remove_event_cb(other, ps_gone_cb);
-    /* going back, the page above is out of the stack already: it goes too,
-     * or it stays alive with nothing to delete it (the fuzzer found it) */
-    if (back && other != pages[npages - 1]) { lv_obj_delete(other); return; }
-    lv_obj_set_x(other, other == pages[npages - 1] ? 0 : -W * 3 / 10);
-}
-static bool ps_slide(lv_obj_t *p, lv_obj_t *below)
-{
-    if (sl_zune() || ps.page || !ps_room()) return false;
-    lv_obj_set_x(p, 0);
-    lv_obj_update_layout(p);
-    ps.buf[0] = lv_snapshot_take(below, LV_COLOR_FORMAT_RGB565);
-    ps.buf[1] = ps.buf[0] ? lv_snapshot_take(p, LV_COLOR_FORMAT_RGB565) : NULL;
-    if (!ps.buf[1])
-    {
-        if (ps.buf[0]) lv_draw_buf_destroy(ps.buf[0]);
-        ps.buf[0] = NULL;
-        return false;                    /* no memory: the live slide */
-    }
-    ps.page = p; ps.below = below;
+    ps.page = p; ps.below = below; ps.x = x;
     lv_obj_add_event_cb(p, ps_gone_cb, LV_EVENT_DELETE, NULL);
     lv_obj_add_event_cb(below, ps_gone_cb, LV_EVENT_DELETE, NULL);
-    lv_obj_t *parent = lv_obj_get_parent(p);
-    for (int i = 0; i < 2; i++)
-    {
-        ps.img[i] = lv_image_create(parent);
-        lv_image_set_src(ps.img[i], ps.buf[i]);
-        lv_obj_remove_flag(ps.img[i], LV_OBJ_FLAG_CLICKABLE);
-    }
-    lv_obj_move_foreground(ps.img[0]);
-    lv_obj_move_foreground(ps.img[1]);
+    ps.surface = box(lv_obj_get_parent(p));
+    lv_obj_set_size(ps.surface, W, H);
+    lv_obj_add_event_cb(ps.surface, ps_cover, LV_EVENT_COVER_CHECK, NULL);
+    lv_obj_add_event_cb(ps.surface, ps_draw, LV_EVENT_DRAW_MAIN, NULL);
     if (mini) lv_obj_move_foreground(mini);
-    /* the pages wait just off the screen, not hidden: nothing draws them,
-     * and a game on the new page runs from the first frame as before */
+    /* Keep page timers running while the pictures are on screen. */
     lv_obj_set_x(p, W);
     lv_obj_set_x(below, -W);
-    anim_x(ps.img[1], W, 0, 220, ps_done_cb);
-    anim_x(ps.img[0], 0, -W * 3 / 10, 220, NULL);
+    if (sl_direct)
+    {
+        lv_obj_update_layout(below);
+        disp->snapshot_owner = below;
+    }
     return true;
 }
 
-/* Back: the same, the other way; the page above is deleted at the end. */
-static void ps_pop_done_cb(lv_anim_t *a) { (void)a; ps_end(); }
-static bool ps_slide_back(lv_obj_t *p, lv_obj_t *below, int x, int ms)
+/* The first flip can block for almost two refreshes depending on the
+ * display phase. Once the initial step is visible the next picture
+ * should be one step further on, independent of that startup wait. */
+static void ps_first_tick(lv_anim_t *a)
 {
-    if (sl_zune() || ps.page || !ps_room()) return false;
-    lv_obj_set_x(below, 0);
-    lv_obj_update_layout(below);
-    ps.buf[0] = lv_snapshot_take(below, LV_COLOR_FORMAT_RGB565);
-    ps.buf[1] = ps.buf[0] ? lv_snapshot_take(p, LV_COLOR_FORMAT_RGB565) : NULL;
-    if (!ps.buf[1])
+    int elapsed = a->act_time - LV_DEF_REFR_PERIOD;
+    if (ps.drawn && elapsed > 0 && elapsed < 2 * LV_DEF_REFR_PERIOD)
+        a->act_time = 2 * LV_DEF_REFR_PERIOD;
+}
+
+static void ps_finish(bool back, int ms)
+{
+    bool full_slide = !ps.dragging && ps.x == (back ? 0 : W);
+    ps.dragging = false;
+    ps_back = back;
+    int to = back ? W : 0;
+    if (ps.x == to) { ps_end(); return; }
+    /* The previous curve travelled 71% of the panel in three frames.
+     * Ease out over the full slide, keeping the gesture's endpoint. */
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, ps.surface);
+    lv_anim_set_values(&a, ps.x, to);
+    lv_anim_set_duration(&a, ms);
+    lv_anim_set_exec_cb(&a, ps_move);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_completed_cb(&a, ps_done_cb);
+    /* At time zero the pictures would repeat the previous screen.
+     * Show the first step on this refresh and let the animation clock
+     * continue from it. A drag must start exactly where it was released. */
+    if (full_slide)
     {
-        if (ps.buf[0]) lv_draw_buf_destroy(ps.buf[0]);
-        ps.buf[0] = NULL;
-        return false;
+        a.act_time = LV_DEF_REFR_PERIOD;
+        lv_anim_set_start_cb(&a, ps_first_tick);
     }
-    ps.page = p; ps.below = below;
-    lv_obj_add_event_cb(p, ps_gone_cb, LV_EVENT_DELETE, NULL);
-    lv_obj_add_event_cb(below, ps_gone_cb, LV_EVENT_DELETE, NULL);
-    lv_obj_t *parent = lv_obj_get_parent(p);
-    for (int i = 0; i < 2; i++)
-    {
-        ps.img[i] = lv_image_create(parent);
-        lv_image_set_src(ps.img[i], ps.buf[i]);
-        lv_obj_remove_flag(ps.img[i], LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_move_foreground(ps.img[i]);
-    }
-    if (mini) lv_obj_move_foreground(mini);
-    lv_obj_set_x(p, W);
-    lv_obj_set_x(below, -W);
-    ps_back = true;
-    anim_x(ps.img[1], x, W, ms, ps_pop_done_cb);
-    anim_x(ps.img[0], -W * 3 / 10 + x * 3 / 10, 0, ms, NULL);
-    return true;
+    if (!lv_anim_start(&a)) ps_end();
+    else if (full_slide) ps_move(ps.surface, lv_anim_path_ease_out(&a));
 }
 
 static bool page_push_quiet;            /* the next push appears in place */
@@ -2518,8 +2730,8 @@ static void page_push(lv_obj_t *p)
     }
     statusbar_retheme();                 /* off the wallpaper; ink for the page's own background */
     lv_obj_move_foreground(p);
-    if (mini)
-        lv_obj_move_foreground(mini);
+    /* Raising a sibling invalidates the screen, including the scroll
+     * cache. The snapshot path raises mini once, after both captures. */
     if (mini && mini_held_off()) lv_obj_add_flag(mini, LV_OBJ_FLAG_HIDDEN);   /* at once: a keyboard or a game's controls hold the bottom edge */
     if (!below || page_push_quiet) ui_reveal_page(p);
     if (below && page_push_quiet)
@@ -2536,7 +2748,7 @@ static void page_push(lv_obj_t *p)
         sfx_play(SFX_UI_OPEN);
         lv_anim_delete(below, NULL);
         nav_guard_contact();
-        if (ps_slide(p, below)) return;
+        if (ps_prepare(p, below, W, false)) { ps_finish(false, 220); return; }
         ui_reveal_page(p);
         anim_x(p, W, 0, 220, NULL);
         anim_x(below, lv_obj_get_x(below), -W * 3 / 10, 220, page_hide_cb);
@@ -2560,10 +2772,12 @@ static void page_push(lv_obj_t *p)
             }
         }
     }
+    if (mini) lv_obj_move_foreground(mini);
 }
 static void page_replace(lv_obj_t *p, bool forward)
 {
     if (!npages) { page_push(p); return; }
+    ps_end();
     lv_obj_t *old = pages[npages - 1];
     pages[npages - 1] = p;
     ui_reveal_page(p);
@@ -2579,7 +2793,8 @@ static void page_pop_from(int x)
     if (pet_care_locked) return;
     if (npages < 2)
         return;
-    ps_end();
+    bool caught = ps.dragging && ps.page == pages[npages - 1] && ps.below == pages[npages - 2];
+    if (!caught) ps_end();
     sl_doing_is("back from a page", npages == 2 ? "home" : NULL);
     lv_obj_t *p = pages[--npages];
     lv_obj_t *below = pages[npages - 1];
@@ -2587,15 +2802,21 @@ static void page_pop_from(int x)
     sfx_play(SFX_UI_BACK);
     if (x < 0) x = 0;
     if (x > W) x = W;
-    if (x > 0) x = LV_MAX(x, lv_obj_get_x(p));
+    /* Continue from the visible edge even if the last raw point trails
+     * it. Only the raw position and velocity decided whether to pop. */
+    if (x > 0) x = LV_MAX(x, caught ? ps.x : lv_obj_get_x(p));
     int ms = 80 + 140 * (W - x) / W;
     nav_guard_contact();
     lv_anim_delete(p, NULL);
     lv_anim_delete(below, NULL);
-    lv_obj_remove_flag(below, LV_OBJ_FLAG_HIDDEN);
-    if (ps_slide_back(p, below, x, ms)) return;
+    if (caught || ps_prepare(p, below, x, true))
+    {
+        ps_move(ps.surface, x);
+        ps_finish(true, ms);
+        return;
+    }
     anim_x(p, x, W, ms, page_delete_cb);
-    anim_x(below, -W * 3 / 10 + x * 3 / 10, 0, ms, NULL);
+    anim_x(below, page_under_x(x), 0, ms, NULL);
 }
 static void page_pop(void) { page_pop_from(0); }
 
@@ -2653,25 +2874,26 @@ static void tag_pages_drop(void)
     npages = k;
 }
 
-static void ps_abort_drag(void)
+/* Take the two pictures once, when a horizontal gesture is claimed.
+ * The same edge follows the finger, then commits or springs back. */
+static void back_begin(void)
 {
-    if (g_state != G_BACK || npages < 2 || ps.page) return;
-    lv_obj_set_x(pages[npages - 1], 0);
-    lv_obj_add_flag(pages[npages - 2], LV_OBJ_FLAG_HIDDEN);
-}
-
-static void back_drag(int dx)
-{
-    if (pet_care_locked) return;
-    if (npages < 2) return;
-    if (dx < 0) dx = 0;
-    if (dx > W) dx = W;
+    if (pet_care_locked || npages < 2) return;
+    ps_end();
     lv_obj_t *p = pages[npages - 1], *below = pages[npages - 2];
     lv_anim_delete(p, NULL);
     lv_anim_delete(below, NULL);
-    lv_obj_remove_flag(below, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_x(p, dx);
-    lv_obj_set_x(below, -W * 3 / 10 + dx * 3 / 10);
+    if (ps_prepare(p, below, 0, true)) ps.dragging = true;
+}
+static void back_drag(int dx)
+{
+    if (pet_care_locked || npages < 2) return;
+    dx = LV_CLAMP(0, dx, W);
+    if (ps.dragging) { ps_move(ps.surface, dx); return; }
+    if (lv_obj_has_flag(pages[npages - 2], LV_OBJ_FLAG_HIDDEN))
+        lv_obj_remove_flag(pages[npages - 2], LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_x(pages[npages - 1], dx);
+    lv_obj_set_x(pages[npages - 2], page_under_x(dx));
 }
 static void back_release(int dx, int vx)
 {
@@ -2685,6 +2907,7 @@ static void back_release(int dx, int vx)
     {
         lv_obj_t *p = pages[npages - 1], *below = pages[npages - 2];
         nav_guard_contact();
+        if (ps.dragging) { ps_finish(false, 180); return; }
         anim_x(p, dx, 0, 180, NULL);
         anim_x(below, lv_obj_get_x(below), -W * 3 / 10, 180, page_hide_cb);
     }
@@ -6831,7 +7054,8 @@ static void artist_photo_gone(lv_event_t *e)
     struct artist_photo *ap = lv_event_get_user_data(e);
     if (ap->timer) lv_timer_delete(ap->timer);
     if (ap->started) sl_artist_photo_drop(ap->key);
-    if (ap->px) { lv_image_cache_drop(&ap->dsc); free(ap->px); }
+    if (ap->dsc.data) lv_image_cache_drop(&ap->dsc);
+    free(ap->px);
     free(ap);
 }
 static void artist_photo_fade(void *o, int32_t v) { lv_obj_set_style_opa(o, (lv_opa_t)v, 0); }
@@ -6844,12 +7068,11 @@ static int artist_photo_ask(struct artist_photo *ap)
     ap->started = r == SL_PIC_STARTED;
     return r;
 }
-/* The photo on the page: at once while the page slides in (a kept one
- * comes in a few frames); later (the first visit decodes it) grown into
- * place and faded up, so what is under it moves rather than jumps, or,
- * scrolled down by then, put above with what is in view left where it is */
+/* Grow the photo into place once the slide hands off to the live page.
+ * If already scrolled down, leave what is in view where it is. */
 static void artist_photo_show(struct artist_photo *ap, uint8_t *px, int w, int h)
 {
+    bool waited = ap->px != NULL;
     ap->px = px;
     memset(&ap->dsc, 0, sizeof ap->dsc);
     ap->dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
@@ -6918,7 +7141,7 @@ static void artist_photo_show(struct artist_photo *ap, uint8_t *px, int w, int h
         lv_obj_align(m, LV_ALIGN_BOTTOM_MID, 0, -10);
     }
     lv_obj_update_layout(ap->body);
-    if (lv_tick_elaps(ap->born) <= SL_T_PAGE) return;   /* it slides in with the page */
+    if (!waited && lv_tick_elaps(ap->born) <= SL_T_PAGE) return;
     if (lv_obj_get_scroll_y(ap->body) > 0)
     {
         lv_obj_scroll_by(ap->body, 0, was - lv_obj_get_y(last), LV_ANIM_OFF);
@@ -6942,15 +7165,25 @@ static void artist_photo_show(struct artist_photo *ap, uint8_t *px, int w, int h
 static void artist_photo_poll(lv_timer_t *t)
 {
     struct artist_photo *ap = lv_timer_get_user_data(t);
-    uint8_t *px = NULL;
-    int w = 0, h = 0, got;
-    if (ap->started) got = sl_artist_photo_poll(ap->key, &px, &w, &h);
+    uint8_t *px = ap->px;
+    int w = ap->w, h = ap->h, got;
+    if (px) got = 1;
+    else if (ap->started) got = sl_artist_photo_poll(ap->key, &px, &w, &h);
     else
     {
         int r = artist_photo_ask(ap);   /* busy with another artist's: asked again */
         got = r == SL_PIC_STARTED || r == SL_PIC_BUSY ? 0 : -1;
     }
     if (got == 0 && ++ap->tries < 600) return;   /* for up to 30 s */
+    /* Collect on time, but do not move album rows in a frozen picture.
+     * The page owns the pixels even if it closes before the next poll. */
+    if (got == 1 && ps_art_page(ap->body))
+    {
+        ap->started = false;
+        ap->px = px;
+        ap->w = w; ap->h = h;
+        return;
+    }
     lv_timer_delete(t);
     ap->timer = NULL;
     if (got == 0 && ap->started) sl_artist_photo_drop(ap->key);
@@ -10201,7 +10434,8 @@ static void periodic_ui(void)
 #define SL_MEM_BT_EXTRA_KB 1024
 static void sl_mem_release(const char *why, bool images)
 {
-    size_t freed = 0;
+    size_t freed = ps_saved ? 1 : 0;
+    ps_forget();
     /* the control centre's frosted glass: rebuilt on the next pull */
     if (!qp_open && !qp_bd_on() && !cf_is_open() && !po_is_open() && (qp_glass_px || qp_sharp_px))
     {
@@ -10245,7 +10479,7 @@ static void sl_mem_release(const char *why, bool images)
     cf_art_trim();
     coin_faces_release();                    /* the coin's faces, painted again when there is room */
     if (freed || images)
-        sl_log("memory: released %lu KiB of glass%s (%s)",
+        sl_log("memory: released %lu KiB of screen buffers%s (%s)",
                (unsigned long)(freed * W * H * 2 / 1024), images ? " and the image cache" : "", why);
     sl_trim_now(why);                        /* what was let go, back to the system */
 }

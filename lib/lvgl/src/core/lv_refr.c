@@ -188,7 +188,14 @@ static lv_scroll_cache_t * usable_cache(const lv_layer_t * layer)
        layer->color_format != LV_COLOR_FORMAT_RGB565) return NULL;
     const lv_obj_t * obj = c->grid ? c->grid : c->obj;
     int32_t w = disp_refr->hor_res;
-    if(layer->draw_buf != disp_refr->buf_act || !disp_refr->rendering_in_progress) return NULL;
+    if(c->snapshot && c->snapshot == layer->draw_buf) {
+        /* Only the nominated full-screen layer uses panel coordinates.
+         * A nested rendering (e.g. a rounded child) has its own origin. */
+        if(layer->buf_area.x1 || layer->buf_area.y1 || c->snapshot->header.w != w ||
+           c->snapshot->header.h != c->height || layer->_clip_area.y1 < 0 ||
+           layer->_clip_area.y2 >= c->height) return NULL;
+    }
+    else if(layer->draw_buf != disp_refr->buf_act || !disp_refr->rendering_in_progress) return NULL;
     if(obj->coords.x1 || obj->coords.x2 != w - 1 || layer->draw_buf->header.stride != w * 2 ||
        lv_obj_get_scroll_x(obj) || lv_obj_get_layer_type(obj)) return NULL;
     return c;
@@ -257,6 +264,7 @@ static bool refr_cached_children(lv_layer_t * layer, lv_obj_t * obj)
     const lv_area_t clip_ori = layer->_clip_area;
     lv_area_t clip = clip_ori;
     int32_t w = disp_refr->hor_res;
+    bool capture = c->snapshot == layer->draw_buf;
     if(c->grid && !opaque_grid(obj)) {
         lv_memset(c->rows, 0xff, c->height * sizeof(*c->rows));
         return false;
@@ -306,7 +314,7 @@ static bool refr_cached_children(lv_layer_t * layer, lv_obj_t * obj)
             layer->_clip_area.y2 = y - 1;
             draw_children(layer, obj);
             finish_tasks(layer);
-            if(whole_lines) {
+            if(whole_lines && !capture) {
                 copy_lines(c->pixels + i * w, fb + first * w, w, c->x2 + 1, y - first);
                 for(int32_t j = first; j < y; j++) c->rows[i + j - first] = j + offset;
             }

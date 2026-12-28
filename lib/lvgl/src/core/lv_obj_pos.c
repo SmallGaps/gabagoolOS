@@ -818,6 +818,15 @@ void lv_obj_invalidate_area(const lv_obj_t * obj, const lv_area_t * area)
     LV_ASSERT_OBJ(obj, MY_CLASS);
 
     lv_display_t * disp   = lv_obj_get_display(obj);
+    /* Check before clipping. A covered page can change while hidden. */
+    if(disp && disp->snapshot_owner) {
+        for(const lv_obj_t * p = obj; p; p = p->parent) {
+            if(p == disp->snapshot_owner) {
+                disp->snapshot_owner = NULL;
+                break;
+            }
+        }
+    }
     if(disp && disp->scroll_cache) lv_refr_scroll_dirty(disp->scroll_cache, obj, area);
     if(!lv_display_is_invalidation_enabled(disp)) return;
 

@@ -36,6 +36,7 @@ typedef struct lv_scroll_cache_t {
     int32_t * rows;
     int32_t height;
     int32_t x2;     /* The last column held. An index beside the list is neither copied nor damaged by it. */
+    lv_draw_buf_t * snapshot; /* Optional screen-aligned page capture. Reads only. */
     void (*clip_cb)(lv_obj_t * obj, lv_area_t * area); /* Exclude stationary, opaque overlays */
 } lv_scroll_cache_t;
 
