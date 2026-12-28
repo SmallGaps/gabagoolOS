@@ -5871,6 +5871,17 @@ static void album_underlay(lv_event_t *e)
     }
 }
 
+static lv_obj_t *album_grid_cover(lv_obj_t *cell, int a, int size, bool mark)
+{
+    lv_obj_t *art = cover(cell, a, size, mark);
+    lv_obj_add_event_cb(art, album_underlay, LV_EVENT_DRAW_MAIN | LV_EVENT_PREPROCESS, art);
+    lv_obj_t *note = lv_obj_get_child(art, 0);
+    if (note && !lv_obj_check_type(note, &lv_image_class))
+        lv_obj_add_event_cb(note, album_underlay, LV_EVENT_DRAW_MAIN | LV_EVENT_PREPROCESS, art);
+    album_badge(art, a);
+    return art;
+}
+
 static lv_obj_t *album_virtual_cell(lv_obj_t *host, int position)
 {
     int a = albums_order()[position];
@@ -5883,13 +5894,8 @@ static lv_obj_t *album_virtual_cell(lv_obj_t *host, int position)
     /* picking albums takes the tap first; a hold opens the album's sheet */
     lv_obj_add_event_cb(cell, sel_cell_cb, LV_EVENT_CLICKED, (void *)(intptr_t)a);
     lv_obj_add_event_cb(cell, album_long_cb, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)(a << 1 | 1));
-    lv_obj_t *art = cover(cell, a, sl_zune() ? SL_ART_SMALL : SL_ART_PAGE, !sl_zune());
+    lv_obj_t *art = album_grid_cover(cell, a, sl_zune() ? SL_ART_SMALL : SL_ART_PAGE, !sl_zune());
     lv_obj_align(art, LV_ALIGN_TOP_MID, 0, 0);
-    lv_obj_add_event_cb(art, album_underlay, LV_EVENT_DRAW_MAIN | LV_EVENT_PREPROCESS, art);
-    lv_obj_t *note = lv_obj_get_child(art, 0);
-    if (note && !lv_obj_check_type(note, &lv_image_class))
-        lv_obj_add_event_cb(note, album_underlay, LV_EVENT_DRAW_MAIN | LV_EVENT_PREPROCESS, art);
-    album_badge(art, a);
     if (sel_kind_on(SEL_ALBUMS)) sel_cell_mark(art, a);
     if (!sl_zune())
     {
@@ -6813,7 +6819,7 @@ static lv_obj_t *gv_cell(struct grid_view *v, int k)
     int col = (k < v->split ? k : k - v->split) % 2;
     if (sl_ui_rtl()) col = 1 - col;      /* Hebrew and Arabic: the first album on the right */
     lv_obj_set_pos(cell, col * (v->cw + 14), gv_y(v, k));
-    album_badge(cover(cell, a, v->cw, true), a);
+    album_grid_cover(cell, a, v->cw, true);
     lv_obj_t *t = text(cell, al->title, &ss_semibold_18, 0xffffff);
     lv_obj_set_size(t, v->cw, th);
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
