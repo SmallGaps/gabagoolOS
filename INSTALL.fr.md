@@ -104,10 +104,11 @@ place.
   démarrage plus ancien.
 - Appuyez sur n'importe quel bouton sur ces écrans pour ouvrir le menu de
   démarrage. Depuis celui-ci, HiBy Player fonctionne toujours.
-- **Pour tout le reste :** dans GabagoolOS, **Réglages > Avancé > Créer un
-  rapport de bug**, puis envoyez-nous `.rockbox/sloppy/sloppy.log` depuis la
-  carte dans une [issue GitHub](https://github.com/SmallGaps/gabagoolOS/issues)
-  ou sur [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/).
+- **Pour tout le reste :** dans GabagoolOS, **Réglages > Système > Rapports de
+  bug > Créer un rapport de bug**, puis envoyez-nous le fichier
+  `gabagool-report-….txt`, à la racine de la carte, dans une
+  [issue GitHub](https://github.com/SmallGaps/gabagoolOS/issues) ou sur
+  [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/).
 
 ## Prendre soin de votre carte (Look after your card)
 

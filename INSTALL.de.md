@@ -104,8 +104,9 @@ Die alten Ordner kannst du später löschen, wenn du den Platz zurückhaben will
   Bootmenü.
 - Drück auf diesen Bildschirmen eine beliebige Taste, um ins Bootmenü zu kommen.
   Von dort startet der HiBy Player immer.
-- **Alles andere:** In GabagoolOS **Einstellungen > Erweitert > Fehlerbericht
-  erstellen**, dann schick uns `.rockbox/sloppy/sloppy.log` von der Karte in
+- **Alles andere:** In GabagoolOS **Einstellungen > System > Fehlerberichte >
+  Fehlerbericht erstellen**, dann schick uns die Datei
+  `gabagool-report-….txt` aus dem Hauptverzeichnis der Karte in
   einem [GitHub-Issue](https://github.com/SmallGaps/gabagoolOS/issues) oder auf
   [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/).
 

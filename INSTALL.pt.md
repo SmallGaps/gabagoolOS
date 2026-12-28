@@ -102,10 +102,11 @@ Você pode apagar as pastas antigas depois, se quiser o espaço de volta.
   inicialização mais antigo.
 - Aperte qualquer botão nessas telas para abrir o menu de inicialização. De lá, o
   HiBy Player sempre funciona.
-- **Qualquer outra coisa:** no GabagoolOS, **Ajustes > Avançado > Criar um
-  relatório de erro**, depois mande para a gente o `.rockbox/sloppy/sloppy.log`
-  do cartão em uma [issue no GitHub](https://github.com/SmallGaps/gabagoolOS/issues)
-  ou no [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/).
+- **Qualquer outra coisa:** no GabagoolOS, **Ajustes > Sistema > Relatos de
+  erros > Criar um relatório de erro**, depois mande para a gente o arquivo
+  `gabagool-report-….txt`, que fica na raiz do cartão, em uma
+  [issue no GitHub](https://github.com/SmallGaps/gabagoolOS/issues) ou no
+  [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/).
 
 ## Cuide do seu cartão (Look after your card)
 

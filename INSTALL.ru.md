@@ -99,8 +99,9 @@
   загрузки.
 - На этих экранах нажмите любую кнопку, чтобы открыть меню загрузки. Оттуда HiBy
   Player запускается всегда.
-- **Всё остальное:** в GabagoolOS откройте **Настройки > Дополнительно > Создать
-  отчёт об ошибке** и пришлите нам файл `.rockbox/sloppy/sloppy.log` с карты в
+- **Всё остальное:** в GabagoolOS откройте **Настройки > Система > Отчёты об
+  ошибках > Создать отчёт об ошибке** и пришлите нам файл
+  `gabagool-report-….txt` из корня карты в
   [issue на GitHub](https://github.com/SmallGaps/gabagoolOS/issues) или в
   [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/).
 

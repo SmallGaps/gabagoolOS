@@ -93,9 +93,9 @@ You can delete the old folders later if you want the space back.
 - **"Cannot boot Rockbox!"**: the same as the first one, on an older boot menu.
 - Press any button on those screens to get the boot menu. HiBy Player always
   works from there.
-- **Anything else:** in GabagoolOS, **Settings > Advanced > Make a bug report**,
-  then send us `.rockbox/sloppy/sloppy.log` from the card in a
-  [GitHub issue](https://github.com/SmallGaps/gabagoolOS/issues) or on
+- **Anything else:** in GabagoolOS, **Settings > System > Bug reports > Make a
+  bug report**, then send us the `gabagool-report-….txt` file from the top of the
+  card in a [GitHub issue](https://github.com/SmallGaps/gabagoolOS/issues) or on
   [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/).
 
 ## Look after your card

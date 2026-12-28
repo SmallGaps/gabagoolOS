@@ -99,8 +99,8 @@
   ישן יותר.
 - לחיצה על מקש כלשהו במסכים האלה פותחת את תפריט האתחול. משם תמיד אפשר להפעיל
   את HiBy Player.
-- **כל דבר אחר:** ב-GabagoolOS, **הגדרות > מתקדם > יצירת דוח באג**, ואז שלחו
-  לנו את `.rockbox/sloppy/sloppy.log` מהכרטיס
+- **כל דבר אחר:** ב-GabagoolOS, **הגדרות > מערכת > דיווחי באגים > יצירת דוח
+  באג**, ואז שלחו לנו את הקובץ `gabagool-report-….txt` שבראש הכרטיס
   [בדיווח ב-GitHub](https://github.com/SmallGaps/gabagoolOS/issues) או
   ב-[r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/).
 

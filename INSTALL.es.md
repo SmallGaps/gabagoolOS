@@ -103,8 +103,9 @@ Más adelante puedes borrar las carpetas antiguas si quieres recuperar el espaci
   antiguo.
 - Pulsa cualquier botón en esas pantallas para ir al menú de arranque. Desde ahí,
   HiBy Player siempre funciona.
-- **Cualquier otra cosa:** en GabagoolOS, **Ajustes > Avanzado > Crear un informe
-  de error**, y luego envíanos `.rockbox/sloppy/sloppy.log` de la tarjeta en un
+- **Cualquier otra cosa:** en GabagoolOS, **Ajustes > Sistema > Informes de
+  errores > Crear un informe de error**, y luego envíanos el archivo
+  `gabagool-report-….txt`, que está en la raíz de la tarjeta, en un
   [issue de GitHub](https://github.com/SmallGaps/gabagoolOS/issues) o en
   [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/).
 

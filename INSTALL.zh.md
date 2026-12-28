@@ -66,7 +66,7 @@
 - **“GabagoolOS couldn't start”**（GabagoolOS 无法启动）：文件在，但已损坏，常常是因为复制没有完成。从压缩包里重新复制一份 `.rockbox`，替换旧的，然后重新开机。
 - **“Cannot boot Rockbox!”**：和第一种情况相同，只是出现在较旧的启动菜单上。
 - 在这些画面上按任意键即可进入启动菜单。从那里总能打开 HiBy Player。
-- **其他问题**：在 GabagoolOS 中进入**设置 > 高级 > 生成错误报告**，然后把存储卡上的 `.rockbox/sloppy/sloppy.log` 通过 [GitHub issue](https://github.com/SmallGaps/gabagoolOS/issues) 或 [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/) 发给我们。
+- **其他问题**：在 GabagoolOS 中进入**设置 > 系统 > 错误报告 > 生成错误报告**，然后把存储卡根目录下的 `gabagool-report-….txt` 文件通过 [GitHub issue](https://github.com/SmallGaps/gabagoolOS/issues) 或 [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/) 发给我们。
 
 ## 爱护你的存储卡（Look after your card）
 

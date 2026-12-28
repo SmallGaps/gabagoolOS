@@ -99,8 +99,9 @@
 - رسالة **"Cannot boot Rockbox!"**: مثل الأولى، لكن في قائمة إقلاع أقدم.
 - اضغط أي زر في هذه الشاشات لفتح قائمة الإقلاع. ومن هناك يعمل HiBy Player
   دائمًا.
-- **أي مشكلة أخرى:** في GabagoolOS، افتح **الإعدادات > متقدم > إنشاء تقرير
-  خطأ**، ثم أرسل إلينا الملف `.rockbox/sloppy/sloppy.log` من البطاقة في
+- **أي مشكلة أخرى:** في GabagoolOS، افتح **الإعدادات > النظام > تقارير
+  الأخطاء > إنشاء تقرير خطأ**، ثم أرسل إلينا الملف
+  `gabagool-report-….txt` من المجلد الرئيسي للبطاقة في
   [بلاغ على GitHub](https://github.com/SmallGaps/gabagoolOS/issues) أو على
   [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/).
 

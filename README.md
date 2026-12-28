@@ -200,8 +200,8 @@ your home screen and give it a tap. Ova haaaa!
 <br>
 
 Sorry about that! [Tell us on GitHub](https://github.com/SmallGaps/gabagoolOS/issues/new/choose),
-and attach the log file from your card (`.rockbox/sloppy/sloppy.log`). It
-helps a lot.
+and attach a bug report: in **Settings > System > Bug reports**, tap
+**Make a bug report**. It puts the file at the top of your card. It helps a lot.
 </details>
 
 ## the family
