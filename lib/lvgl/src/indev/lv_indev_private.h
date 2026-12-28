@@ -82,6 +82,9 @@ struct lv_indev_t {
         lv_point_t scroll_sum; /*Count the dragged pixels to check LV_INDEV_DEF_SCROLL_LIMIT*/
         lv_point_t scroll_throw_vect;
         lv_point_t scroll_throw_vect_ori;
+        int32_t velocity_y;      /* Measured throw, px/s. Zero for the usual per-read throw. */
+        int32_t remainder_y;     /* Fractional travel, in thousandths of a pixel */
+        uint32_t throw_tick;
         lv_obj_t * act_obj;      /*The object being pressed*/
         lv_obj_t * last_obj;     /*The last object which was pressed*/
         lv_obj_t * scroll_obj;   /*The object being scrolled*/
@@ -96,6 +99,7 @@ struct lv_indev_t {
         uint8_t gesture_dir : 4;
         uint8_t gesture_sent : 1;
         uint8_t press_moved : 1;
+        uint8_t resume_y : 1;
     } pointer;
     struct {
         /*Keypad data*/

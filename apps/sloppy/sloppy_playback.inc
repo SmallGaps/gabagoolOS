@@ -733,7 +733,8 @@ static void sort_sheet(const char *const *names, int n, int cur, void (*pick)(in
 }
 static void kebab_cb(lv_event_t *e)
 {
-    acts_open((int)(intptr_t)lv_event_get_user_data(e));
+    lv_obj_t *row = lv_obj_get_parent(lv_event_get_current_target(e));
+    acts_open((int)(intptr_t)lv_obj_get_user_data(row));
 }
 static void sel_begin(lv_obj_t *row);
 static void row_long_cb(lv_event_t *e)

@@ -710,7 +710,6 @@ int sl_art_big_poll(int album, uint16_t **px, int *w, int *h) {
     if (++test_big_asks < 3) return 0;
     int s = 452; *px = malloc((size_t)s * s * 2); if (!*px) return -1;
     test_cover(album, s, *px); *w = *h = s; test_big_album = -1; return 1; }
-size_t lv_image_cache_get_used_size(void) { return 0; }
 static int test_reboots;
 void system_reboot(void) { test_reboots++; }
 /* a tag database with three genres: track i has genre i % 3 */
@@ -1247,13 +1246,19 @@ bool usb_inserted(void) { return false; }
 int button_status_wdata(int *p) { *p = (t_x << 16) | t_y; return t_down ? BUTTON_TOUCHSCREEN : 0; }
 /* the driver's trail (button-devinput.c): every sample in order */
 static int t_trail_pos[64]; static bool t_trail_dn[64]; static unsigned t_trail_n;
-static void t_trail(int x, int y, bool down) { t_trail_pos[t_trail_n % 64] = (x << 16) | y; t_trail_dn[t_trail_n % 64] = down; t_trail_n++; }
+static uint32_t t_trail_ms[64];
+static void t_sample(int x, int y, bool down, uint32_t ms) {
+    unsigned i = t_trail_n++ % 64;
+    t_trail_pos[i] = (x << 16) | y; t_trail_dn[i] = down; t_trail_ms[i] = ms;
+}
+static void t_trail(int x, int y, bool down) { t_sample(x, y, down, test_tick); }
 unsigned button_touch_trail_end(void) { return t_trail_n; }
-int button_touch_trail(unsigned *at, int *pos) {
+int button_touch_trail_timed(unsigned *at, int *pos, uint32_t *ms) {
     if (t_trail_n - *at > 64) *at = t_trail_n - 64;
     if (*at == t_trail_n) return -1;
-    unsigned i = (*at)++ % 64; *pos = t_trail_pos[i]; return t_trail_dn[i];
+    unsigned i = (*at)++ % 64; *pos = t_trail_pos[i]; if (ms) *ms = t_trail_ms[i]; return t_trail_dn[i];
 }
+int button_touch_trail(unsigned *at, int *pos) { return button_touch_trail_timed(at, pos, NULL); }
 static intptr_t t_event_pos;
 intptr_t button_get_data(void) { return t_event_pos; }
 /* the first label under 'o' showing 's' */
@@ -1877,8 +1882,10 @@ static void cc_expand_perf(int reps)
         t_x=240;t_y=4;t_down=true;pf_frame(16);
         for(int y=4;y<=784;y+=30){t_y=y;pf_frame(16);}
         for(int i=0;i<8;i++)pf_frame(16);t_down=false;pf_frame(16);for(int i=0;i<25;i++)pf_frame(16);
-        assert(qp_open && qx_px==qx_grow);
-        if(r==0){pf_end();pf_begin("cc page turn");}
+        assert(qp_open && qx_px==0);   /* even a long first pull stays folded */
+        if(r==0)pf_end();
+        ccx_grow();
+        if(r==0)pf_begin("cc page turn");
         t_x=420;t_y=300;t_down=true;pf_frame(16);
         for(int x=420;x>=120;x-=25){t_x=x;pf_frame(16);}
         t_down=false;pf_frame(16);for(int i=0;i<25;i++)pf_frame(16);
@@ -3720,6 +3727,8 @@ static void trouble_tests(void)
     #undef LG
     printf("PASS: after two starts that ended within a minute, nothing plays by itself and a private note offers to skip the song\n");
 }
+#include "scroll_test.inc"
+
 int main(void) {
     if (system("mkdir -p '" SIM_ROOT "' '" SIM_TMP "'")) return 1;
     if (getenv("SLOPPY_LOG_DUMP")) atexit(log_dump_atexit);
@@ -3813,6 +3822,7 @@ int main(void) {
     assert(sl_lib.n_dirs>=1&&!strcmp(TP(42),"/Music/song-42.flac")&&sl_track_path_is(42,"/Music/song-42.flac")&&!sl_track_path_is(42,"/Music/song-4.flac"));
     assert(sl_track_hist_hash(42)==sl_hist_hash("/Music/song-42.flac")&&sl_lib_find_path("/Music/song-42.flac")==42&&sl_track_same_file(42,42)&&!sl_track_same_file(42,43));
     home_page();mini_build();np_build();statusbar_build();statusbar_update();frame(0);frame(160);shot_now("home-intro.ppm");frame(300);shot("home.ppm");
+    if (getenv("SLOPPY_SCROLL_TEST")) { scroll_tests(); return 0; }
     if (getenv("SLOPPY_HOMELOOKS")) {   /* SLOPPY_HOMELOOKS=1: the Cards home on each wallpaper, both themes, then exit */
         static const int walls[]={0,1,2,3,4,5,6,7,8};
         for(int th=0;th<2;th++)for(unsigned w=0;w<sizeof walls/sizeof walls[0];w++){
@@ -8029,12 +8039,16 @@ int main(void) {
         int y_before=lv_obj_get_scroll_y(body);
         touch_at(200,500,true);for(int i=1;i<=8;i++)touch_at(200+i,500-30*i,true);touch_at(208,260,false);frame(300);
         assert(lv_obj_get_scroll_y(body)>y_before && sw_state==SW_IDLE && !sw_reveal && queued==before+1);
-        lv_obj_scroll_to_y(body,0,LV_ANIM_OFF);frame(100);
+        /* Reset after inertia stops. A live throw can move the next
+         * touch into a gap even after scroll_to_y has returned. */
+        list_rest(body, 0);
+        assert(lv_indev_search_obj(lv_screen_active(), &(lv_point_t){300,300}) == row);
         /* a quick flick commits from 60% of the way; the same distance
          * dragged slowly, or stopped before letting go, does not */
         before=queued;
         touch_at(300,300,true);touch_at(286,300,true);
         for(int i=1;i<=4;i++)touch_at(286-20*i,300,true);            /* 500 px/s */
+        assert(sw_state==SW_DRAG && sw_offset==-80 && !sw_armed);
         touch_at(206,300,false);for(int i=0;i<10;i++)frame(40);
         assert(queued==before && sw_state==SW_IDLE);
         touch_at(300,300,true);touch_at(286,300,true);
@@ -8059,7 +8073,7 @@ int main(void) {
         row=lv_indev_search_obj(lv_screen_active(),&(lv_point_t){200,300});
         track=(int)(intptr_t)lv_obj_get_user_data(row);
         /* swipe right: the playlist sheet lists mix with its one song */
-        touch_at(100,300,true);for(int i=1;i<=8;i++)touch_at(100+25*i,300,true);
+        touch_at(180,300,true);for(int i=1;i<=8;i++)touch_at(180+25*i,300,true);
         frame(100);assert(sw_armed && sw_side>0);shot_now("swipe-playlist.ppm");
         assert(!pl_visible());
         touch_at(300,300,false);for(int i=0;i<10;i++)frame(40);
@@ -12037,11 +12051,13 @@ int main(void) {
             lv_obj_t *o=lv_obj_get_child(lv_layer_top(),i);
             if(o!=qp_bd&&lv_obj_get_event_count(o)&&lv_event_dsc_get_cb(lv_obj_get_event_dsc(o,0))==qp_bd_draw)lv_obj_delete(o);}
         if(getenv("SLOPPY_PERF_DIRECT")){sl_direct_ok=true;sl_set_rotation(LV_DISPLAY_ROTATION_0);}   /* =1: one full-screen buffer, as the R1 draws upright */
-        appearance_reload(NULL);frame(700);frame(700);devhud_show(true);
+        lv_indev_set_scroll_throw(touch,6);
+        if (sl_direct && !qp_sharp_px) qp_sharp_px=malloc((size_t)W*H*2);
+        appearance_reload((void*)2);frame(700);frame(700);devhud_show(true);
         if(getenv("SLOPPY_PERF_SPECTRUM")){   /* =1: a wide live analyzer on top, =2: the same tile not live */
             mt_load();memmove(&mt.slot[1],&mt.slot[0],(size_t)mt.n*sizeof mt.slot[0]);mt.n++;
             mt.slot[0]=(struct mt_slot){.id=TL_SPECTRUM,.size=SZ_WIDE,.live=(uint8_t)(atoi(getenv("SLOPPY_PERF_SPECTRUM"))==2?0:atoi(getenv("SLOPPY_PERF_SPECTRUM")))};   /* 1 bars, 3 peaks, 5 curve */
-            mt_save();appearance_reload(NULL);frame(700);frame(700);while(npages>1){page_pop();frame(400);}devhud_show(true);pf_feed=1;
+            mt_save();appearance_reload((void*)2);frame(700);frame(700);while(npages>1){page_pop();frame(400);}devhud_show(true);pf_feed=1;
             printf("perf with the spectrum tile %s\n",sp.canvas?"live":"not live");
         }
         test_status=AUDIO_STATUS_PLAY;mini_update();
@@ -12291,6 +12307,7 @@ int main(void) {
             pf_end();
         }
         if(!only||!strcmp(only,"home")){
+        assert(npages==1 && ptr.page==pages[0]);
         pf_begin("home scroll");
         for(int r=0;r<5*reps;r++)for(int dir=0;dir<2;dir++){
             int y0=dir?220:700;t_x=200;t_y=y0;t_down=true;pf_frame(16);
@@ -12424,8 +12441,9 @@ int main(void) {
             free(all);
         }
         if(!only||!strcmp(only,"list")){   /* the list home, scrolled */
-        global_settings.sloppy_home_style=2;appearance_reload(NULL);frame(700);frame(700);
+        global_settings.sloppy_home_style=2;appearance_reload((void*)2);frame(700);frame(700);
         for(int i=0;i<60;i++)frame(16);
+        assert(npages==1 && ptr.page==pages[0]);
         pf_begin("list scroll");
         for(int r=0;r<5*reps;r++)for(int dir=0;dir<2;dir++){
             int y0=dir?220:700;t_x=200;t_y=y0;t_down=true;pf_frame(16);

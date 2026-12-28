@@ -57,6 +57,9 @@
 #include "led-general-purpose.h"
 #endif
 #include "hiby_bluetooth.h"
+#if defined(HIBY_R1) && !defined(SIMULATOR)
+#include "touch-chip.h"
+#endif
 #include "misc.h"
 #include "tagcache.h"
 #include "viewport.h"
@@ -828,7 +831,7 @@ static int g_vy, g_vx;              /* recent vertical and sideways speed, px/s 
  * 1 = press it at tap_x, tap_y on the next read, 2 = then let go. */
 static int tap_replay, tap_x, tap_y;
 static unsigned tap_trail_at;              /* the driver's trail, read up to here (touch_read) */
-static bool tap_trail_skip;               /* the reader was paused: what it missed is not replayed */
+static bool tap_trail_skip;               /* ignore old samples on a dark or non-touch wake */
 static bool g_on_sheet;             /* may pull the Up Next sheet down */
 static bool g_on_acts;              /* or a song's sheet (acts) */
 static bool g_on_game;              /* a game steered by swipes (Snake) */
@@ -836,9 +839,16 @@ static bool nav_contact_blocked;
 static bool g_on_mini;
 static bool g_no_back;              /* contact started on a slider etc */
 static bool g_mid_back;             /* may go back from mid screen, as newer iOS: nothing under it swipes sideways */
+static bool g_on_song;              /* on a song row (sw_attach): Back has a wider edge there */
 static bool g_dragged;              /* a scroll must never also click a tile */
 static bool quiz_active;             /* hide track titles while a music question is visible */
 
+static int touch_lead(bool horizontal);
+static int touch_unseen(void);
+static bool sw_tracking(void);
+static bool sw_attached(lv_obj_t *o);
+static void ps_end(void);
+static void ps_abort_drag(void);
 static void back_drag(int dx);
 static void back_release(int dx, int vx);
 static bool arc_side_playing(void);      /* sloppy_arcade.inc: a game held sideways, running */
@@ -983,6 +993,7 @@ static void spoon_trail_feed(void);       /* Freaky Spoon's presses, from the sa
 static void spoon_trail_skip(void);
 unsigned button_touch_trail_end(void);    /* button-devinput.c */
 int button_touch_trail(unsigned *at, int *pos);
+int button_touch_trail_timed(unsigned *at, int *pos, uint32_t *ms);
 static void uq_sheet_drag(int dy);
 static void uq_sheet_release(int dy, int vy);
 static void acts_sheet_drag(int dy);
@@ -1017,52 +1028,24 @@ static long sl_flip_key(long btn)
     if (ud == BUTTON_UP || ud == BUTTON_DOWN) btn ^= BUTTON_UP | BUTTON_DOWN;
     return btn;
 }
-static uint32_t touch_down_since;     /* when the finger went down, 0: up (sl_hold_watch) */
-static void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
+/* Whether a rightward drag goes back. From the glass edge nearly any slant
+ * does, and with nothing that swipes sideways under it one from anywhere
+ * that is clearly sideways. A song row has a swipe of its own. There a
+ * thumb's width, a quarter of the screen (10 mm), belongs to Back, at the
+ * slant the row would claim. 'early' moves the start back by the travel
+ * before the panel's first report: a fast swipe off the edge shows up late. */
+#define BACK_EDGE     48
+#define BACK_SONG_EDGE 120
+static bool back_swipe(int x0, int dx, int dy, bool anywhere, bool song, int early)
 {
-    int pos = 0;
-    int btn = button_status_wdata(&pos);
-    bool down = (btn & BUTTON_TOUCHSCREEN) != 0;
-    int x = pos >> 16, y = pos & 0xffff;
-    if (x < 0) x = 0;
-    if (y < 0) y = 0;
-    if (x >= W) x = W - 1;
-    if (y >= H) y = H - 1;
-    if (down) sl_torture_stop("a touch");   /* a person: the run ends */
-    cfm_touch_read(down, x, y);
-    /* A whole tap between two reads (a slow frame: a game, a page being
-     * built) left the panel up both times and was never seen. The driver's
-     * trail still has it: a contact that began and lifted since the last
-     * read, still in place, is played back as a tap, like a tap that woke
-     * the reader. One that moved is no tap (Snake reads its swipes itself). */
-    {
-        static bool in, fresh, moved;
-        static int sx, sy;
-        int tp, td, fx = -1, fy = 0;
-        if (tap_trail_skip) { tap_trail_skip = false; tap_trail_at = button_touch_trail_end(); in = false; }
-        while ((td = button_touch_trail(&tap_trail_at, &tp)) >= 0)
-        {
-            int px = tp >> 16, py = tp & 0xffff;
-            if (td && !in) { in = fresh = true; moved = false; sx = px; sy = py; }
-            else if (td && (abs(px - sx) > 12 || abs(py - sy) > 12)) moved = true;
-            else if (!td && in)
-            {
-                if (fresh && !moved) { fx = sx; fy = sy; }
-                in = false;
-            }
-        }
-        fresh = false;
-        if (fx >= 0 && !down && g_state == G_IDLE && !tap_replay && fx < W && fy < H)
-        {
-            tap_x = fx; tap_y = fy; tap_replay = 1;
-        }
-    }
-    if (tap_replay == 1)
-    {
-        if (down) tap_replay = 0;          /* still down: read it as it is */
-        else { down = true; x = tap_x; y = tap_y; tap_replay = 2; }
-    }
-    else if (tap_replay == 2) tap_replay = 0;
+    dy = abs(dy);
+    return dx > 0 && (x0 < BACK_EDGE ? dx > dy * 6 / 5 : (anywhere && dx > dy * 2) ||
+                      (song && x0 - early < BACK_SONG_EDGE && dx >= 12 && dx * 2 >= dy * 3));
+}
+static uint32_t touch_down_since;     /* when the finger went down, 0: up (sl_hold_watch) */
+static void touch_dispatch(lv_indev_t *indev, lv_indev_data_t *data, bool down, int x, int y, bool brake,
+                           int back_vx)
+{
     if (sl_flipped) { x = W - 1 - x; y = H - 1 - y; }   /* the panel's corner is the picture's opposite one */
     /* before the lock screen takes the contact: otherwise the reader paused
      * the moment a lock-screen swipe flickered, and came back on a stale
@@ -1075,6 +1058,7 @@ static void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
     {
         snake_trail_skip();
         spoon_trail_skip();
+        ps_abort_drag();
         g_state = G_IDLE;
         lv_indev_reset(indev, NULL);
         data->state = LV_INDEV_STATE_RELEASED;
@@ -1086,6 +1070,7 @@ static void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
         snake_trail_skip();
         spoon_trail_skip();
         nav_contact_blocked = down;
+        ps_abort_drag();
         g_state = G_IDLE;
         lv_indev_reset(indev, NULL);
         data->state = LV_INDEV_STATE_RELEASED;
@@ -1142,7 +1127,7 @@ static void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
             g_x0 = g_lx = x; g_y0 = g_ly = y; g_t0 = sl_ms();
             g_tl = lv_tick_get();
             g_vy = g_vx = 0;
-            g_dragged = false;
+            g_dragged = brake;
             lv_obj_t *hit = lv_indev_search_obj(lv_screen_active(), &(lv_point_t){x, y});
             g_on_acts = acts_sheet_grab(x, y);
             g_on_sheet = g_on_acts || uq_sheet_grab(hit);
@@ -1151,6 +1136,7 @@ static void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
             if (y < SB_H && !g_no_back) qp_glass_early();   /* maybe a pull: blur now, not on its first frame */
             g_on_mini = false;
             g_mid_back = true;
+            g_on_song = false;
             for (lv_obj_t *o = hit; o; o = lv_obj_get_parent(o))
             {
                 if (o == mini) g_on_mini = true;
@@ -1163,7 +1149,17 @@ static void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
                     ((lv_obj_get_scroll_dir(o) & LV_DIR_HOR) && lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE) &&
                      (lv_obj_get_scroll_left(o) > 0 || lv_obj_get_scroll_right(o) > 0)))
                     g_mid_back = false;
+                if (sw_attached(o)) g_on_song = true;
             }
+        }
+        else if (g_state == G_LVGL && sw_tracking() && !g_no_back && page_depth() > 1 &&
+                 back_swipe(g_x0, x - g_x0, y - g_y0, false, g_on_song, touch_unseen()))
+        {
+            /* It set off at a slant that was not Back's yet, and the row
+             * is about to take it for a swipe of its own. */
+            g_state = G_BACK;
+            lv_indev_reset(indev, NULL);
+            ps_end();
         }
         else if (g_state == G_UNDECIDED)
         {
@@ -1215,12 +1211,11 @@ static void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
                     g_state = G_CCPAGE;
                     lv_indev_reset(indev, NULL);
                 }
-                else if (dx > 0 && !g_no_back && page_depth() > 1 &&
-                         (g_x0 < 48 ? dx > (dy < 0 ? -dy : dy) * 6 / 5
-                                    : g_mid_back && dx > (dy < 0 ? -dy : dy) * 2))   /* mid screen: clearly sideways, not a scroll */
+                else if (!g_no_back && page_depth() > 1 && back_swipe(g_x0, dx, dy, g_mid_back, g_on_song, touch_unseen()))
                 {
                     g_state = G_BACK;
                     lv_indev_reset(indev, NULL);      /* cancel press, no click */
+                    ps_end();
                 }
                 else
                     g_state = G_LVGL;
@@ -1260,7 +1255,7 @@ static void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
         }
         if (g_state == G_BACK)
         {
-            back_drag(x - g_x0);
+            back_drag(x - g_x0 + touch_lead(true));
             data->state = LV_INDEV_STATE_RELEASED;
             data->point.x = x; data->point.y = y;
             g_lx = x; g_ly = y;
@@ -1289,6 +1284,7 @@ static void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
             g_lx = x; g_ly = y;
             return;
         }
+        if (g_dragged && g_state == G_UNDECIDED) lv_indev_reset_long_press(indev);
         g_lx = x; g_ly = y;
         data->point.x = x; data->point.y = y;
         data->state = LV_INDEV_STATE_PRESSED;
@@ -1303,8 +1299,14 @@ static void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
     }
     if (g_state == G_BACK)
     {
-        uint32_t dt = sl_ms() - g_t0;
-        back_release(g_lx - g_x0, dt ? (g_lx - g_x0) * 1000 / (int)dt : 0);
+        /* A snapshot can outlast the rest of a flick. Use its last
+         * panel position and duration when the trail includes the lift. */
+        if (back_vx != INT32_MIN) back_release(x - g_x0, back_vx);
+        else
+        {
+            uint32_t dt = sl_ms() - g_t0;
+            back_release(g_lx - g_x0, dt ? (g_lx - g_x0) * 1000 / (int)dt : 0);
+        }
     }
     if (g_state == G_MINI)   /* a finger that stopped before lifting has no flick */
         mini_swipe_release(g_lx - g_x0, lv_tick_get() - g_tl > 80 ? 0 : g_vx);
@@ -1319,6 +1321,8 @@ static void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
         qx_release(g_ly - g_y0, lv_tick_get() - g_tl > 80 ? 0 : g_vy);
     if (g_state == G_CCPAGE)  /* sideways, the same */
         qx_page_release(g_lx - g_x0, lv_tick_get() - g_tl > 80 ? 0 : g_vx);
+    if (g_dragged && g_state == G_UNDECIDED && !lv_indev_get_scroll_obj(indev))
+        lv_indev_wait_release(indev);   /* PRESS_LOST, even for rows with their own click handler */
     g_state = G_IDLE;
     data->point.x = g_lx; data->point.y = g_ly;
     data->state = LV_INDEV_STATE_RELEASED;
@@ -1608,6 +1612,8 @@ static void click_drag_guard(lv_event_t *e)
         (lv_indev_active() == touch && on_covered_page(lv_event_get_current_target(e))))
         lv_event_stop_processing(e);
 }
+#include "sloppy_touch.inc"
+
 /* LV_LABEL_LONG_DOT only truncates when the label has a fixed height; with
  * content height it silently wraps and overlaps whatever sits below. */
 /* Arabic letters hang further below the line than the Latin font they
@@ -2344,6 +2350,7 @@ static bool ps_room(void)
     return kb < 0 || kb - PS_KB >= sl_mem_floor_kb() + PS_SPARE_KB;
 }
 static bool ps_back;                     /* the slide is a pop: ps.page goes at the end */
+static lv_obj_t *sliding_page(void) { return ps_back ? ps.below : ps.page; }
 static void ps_end(void)
 {
     if (!ps.page) return;
@@ -2567,6 +2574,7 @@ static void page_pop_from(int x)
     sfx_play(SFX_UI_BACK);
     if (x < 0) x = 0;
     if (x > W) x = W;
+    if (x > 0) x = LV_MAX(x, lv_obj_get_x(p));
     int ms = 80 + 140 * (W - x) / W;
     nav_guard_contact();
     lv_anim_delete(p, NULL);
@@ -2630,6 +2638,13 @@ static void tag_pages_drop(void)
         else pages[k++] = pages[i];
     }
     npages = k;
+}
+
+static void ps_abort_drag(void)
+{
+    if (g_state != G_BACK || npages < 2 || ps.page) return;
+    lv_obj_set_x(pages[npages - 1], 0);
+    lv_obj_add_flag(pages[npages - 2], LV_OBJ_FLAG_HIDDEN);
 }
 
 static void back_drag(int dx)
@@ -4817,24 +4832,9 @@ static void statusbar_update(void)
 }
 #include "sloppy_devhud.inc"
 
-/* ---------------------------------------------------------- library UI */
 static void album_open_cb(lv_event_t *e);
 
-/* All songs: user data is the position in songs_by_title */
-static void song_all_cb(lv_event_t *e)
-{
-    int idx = (int)(intptr_t)lv_event_get_user_data(e);
-    if (idx < 0 || idx >= sl_lib.n_tracks) return;
-    if (play_list(sl_lib.songs_by_title, sl_lib.n_tracks, idx, false)) np_show_auto();
-}
-/* Album rows: user data is album << 16 | position, both non-negative */
-static void song_album_cb(lv_event_t *e)
-{
-    uintptr_t v = (uintptr_t)lv_event_get_user_data(e);
-    int a = (int)(v >> 16), idx = (int)(v & 0xffff);
-    if (a < 0 || a >= sl_lib.n_albums || idx >= sl_lib.albums[a].n_tracks) return;
-    if (play_album(a, idx, false)) np_show_auto();
-}
+static void song_open_cb(lv_event_t *e);
 
 /* The labels are laid out before the row knows its width (a list with
  * the A-Z rail is narrower): size them once it does, so a title ends
@@ -4897,49 +4897,112 @@ static void lossless_badge(char *b, size_t n, const char *path)
     strlcat(b, "  \xc2\xb7  ", n);
     strlcat(b, name, n);
 }
-static lv_obj_t *song_row(lv_obj_t *parent, int track, const char *left, intptr_t ud)
+/* Library rows have a full-width pressed colour. Let a stationary finger
+ * earn it before starting the colour animation. A touch that catches a
+ * moving list never presses a row, even when held to stop the glide.
+ * Click and hold actions still use LVGL's original contact and clock. */
+static void list_press(lv_event_t *e)
+{
+    static uint32_t began;
+    lv_obj_t *row = lv_event_get_current_target(e);
+    if (lv_indev_active() != touch || !finger.list || lv_event_get_target(e) != row) return;
+    if (lv_event_get_code(e) == LV_EVENT_PRESSED)
+    {
+        began = lv_tick_get();
+        lv_event_stop_processing(e);
+    }
+    /* A slow start can still be below the 10 px drag threshold at
+     * 80 ms. Allow a little panel jitter without painting that drag. */
+    else if (!finger.brake && !finger.moved && !g_dragged && !lv_indev_get_scroll_obj(touch) &&
+             abs(finger.x - finger.x0) < 4 && abs(finger.y - finger.y0) < 4 &&
+             lv_tick_elaps(began) >= 80 && !lv_obj_has_state(row, LV_STATE_PRESSED))
+        lv_obj_add_state(row, LV_STATE_PRESSED);
+}
+static void list_press_attach(lv_obj_t *row)
+{
+    lv_obj_remove_flag(row, LV_OBJ_FLAG_CLICK_FOCUSABLE);
+    lv_obj_add_event_cb(row, list_press, LV_EVENT_PRESSED | LV_EVENT_PREPROCESS, NULL);
+    lv_obj_add_event_cb(row, list_press, LV_EVENT_PRESSING, NULL);
+}
+
+struct song_parts {
+    lv_obj_t *lead, *title, *detail, *more, *playing;
+};
+
+static lv_obj_t *song_cover(lv_obj_t *row, int album)
+{
+    lv_obj_t *art = cover(row, album, SL_ART_ROW, false);
+    sl_align(art, LV_ALIGN_LEFT_MID, SL_ROW_ART_X, 0);
+    return art;
+}
+
+/* Deleting the object under a finger makes LVGL wait for release.
+ * On track changes update just the title and the playing indicator. */
+static void song_mark(struct song_parts *p, bool numbered, bool playing)
+{
+    if (playing == (p->playing != NULL)) return;
+    lv_obj_t *row = lv_obj_get_parent(p->title);
+    lv_obj_set_style_text_color(p->title, lv_color_hex(playing ? C_ACCENT_TXT : C_TEXT), 0);
+    if (numbered) hidden_if_changed(p->lead, playing);
+    if (!playing)
+    {
+        lv_obj_delete(p->playing);
+        p->playing = NULL;
+    }
+    else if (numbered)
+    {
+        p->playing = now_bars(row, C_ACCENT);
+        sl_align(p->playing, LV_ALIGN_LEFT_MID, 10, 0);
+    }
+    else
+    {
+        lv_obj_t *dim = p->playing = box(row);
+        lv_obj_set_size(dim, SL_ART_ROW, SL_ART_ROW);
+        sl_align(dim, LV_ALIGN_LEFT_MID, SL_ROW_ART_X, 0);
+        lv_obj_set_style_radius(dim, lv_obj_get_style_radius(p->lead, 0), 0);
+        lv_obj_set_style_bg_color(dim, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(dim, LV_OPA_50, 0);
+        lv_obj_center(now_bars(dim, 0xffffff));
+    }
+}
+
+static void song_detail(char *b, size_t size, int track, bool numbered)
 {
     const struct sl_track *t = &sl_lib.tracks[track];
-    bool now = track == np_love_track;
+    if (numbered)
+    {
+        /* a compilation's song (or a guest's) says whose it is, before its length */
+        int n = 0;
+        if (t->artist && strcasecmp(t->artist, sl_lib.albums[t->album].artist))
+            n = snprintf(b, size, "%s  \xc2\xb7  ", t->artist);
+        fmt_time(b + LV_MIN(n, (int)size - 1), size - LV_MIN(n, (int)size - 1), t->len);
+    }
+    else strlcpy(b, sl_track_artist(track), size);
+    if (t->lossless) lossless_badge(b, size, t->file);
+}
+
+static lv_obj_t *song_row(lv_obj_t *parent, int track, const char *left, int *position, struct song_parts *parts)
+{
+    *parts = (struct song_parts){0};
+    const struct sl_track *t = &sl_lib.tracks[track];
     lv_obj_t *r = box(parent);
     lv_obj_add_style(r, &st_row, 0);
     lv_obj_add_style(r, &st_row_pr, LV_STATE_PRESSED);
     lv_obj_set_size(r, lv_pct(100), SL_ROW_H);
     if (left)
     {
-        if (now) sl_align(now_bars(r, C_ACCENT), LV_ALIGN_LEFT_MID, 10, 0);
-        else
-        {
-            lv_obj_t *n = text(r, left, &ss_regular_18, C_DIM);
-            lv_obj_set_width(n, 40);
-            lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_CENTER, 0);
-            sl_align(n, LV_ALIGN_LEFT_MID, 0, 0);
-        }
+        lv_obj_t *n = parts->lead = text(r, left, &ss_regular_18, C_DIM);
+        lv_obj_set_width(n, 40);
+        lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_CENTER, 0);
+        sl_align(n, LV_ALIGN_LEFT_MID, 0, 0);
     }
-    else
-    {
-        /* Hebrew and Arabic: the row mirrored, the cover at the right */
-        lv_obj_t *c = cover(r, t->album, SL_ART_ROW, false);
-        sl_align(c, LV_ALIGN_LEFT_MID, SL_ROW_ART_X, 0);
-        if (now)
-        {
-            /* the cover dimmed under the bars */
-            lv_obj_t *dim = box(r);
-            lv_obj_set_size(dim, SL_ART_ROW, SL_ART_ROW);
-            sl_align(dim, LV_ALIGN_LEFT_MID, SL_ROW_ART_X, 0);
-            lv_obj_set_style_radius(dim, lv_obj_get_style_radius(c, 0), 0);
-            lv_obj_set_style_bg_color(dim, lv_color_black(), 0);
-            lv_obj_set_style_bg_opa(dim, LV_OPA_50, 0);
-            lv_obj_remove_flag(dim, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_center(now_bars(dim, 0xffffff));
-        }
-    }
+    else parts->lead = song_cover(r, t->album);
     /* the two lines stacked by their fonts' heights, so the bigger text
      * sizes still fit the row's height */
     int lh1 = lv_font_get_line_height(&ss_semibold_23), lh2 = lv_font_get_line_height(&ss_regular_18);
     int ty = (SL_ROW_H - lh1 - lh2) / 2;
     if (ty < 0) ty = 0;
-    lv_obj_t *t1 = text(r, t->title, &ss_semibold_23, now ? C_ACCENT_TXT : 0xffffff);   /* the accent as words */
+    lv_obj_t *t1 = parts->title = text(r, t->title, &ss_semibold_23, 0xffffff);
     /* the width song_row_sized keeps once the row has its own (a list
      * without the rail is this wide, so nothing moves) */
     int lead = left ? SL_ROW_NUM_X : SL_ROW_TXT_X, tw = W - 2 * SL_GUTTER - lead - SL_ROW_END;
@@ -4948,21 +5011,8 @@ static lv_obj_t *song_row(lv_obj_t *parent, int track, const char *left, intptr_
     lv_obj_set_height(t1, lh1);
     lv_label_set_long_mode(t1, LV_LABEL_LONG_DOT);
     char b[160];
-    if (left)
-    {
-        /* a compilation's song (or a guest's) says whose it is, before its length */
-        int n = 0;
-        if (t->artist && strcasecmp(t->artist, sl_lib.albums[t->album].artist))
-            n = snprintf(b, sizeof b, "%s  \xc2\xb7  ", t->artist);
-        fmt_time(b + LV_MIN(n, (int)sizeof b - 1), sizeof b - LV_MIN(n, (int)sizeof b - 1), t->len);
-        if (t->lossless) lossless_badge(b, sizeof b, t->file);   /* by its name's extension */
-    }
-    else
-    {
-        strlcpy(b, sl_track_artist(track), sizeof b);
-        if (t->lossless) lossless_badge(b, sizeof b, t->file);   /* by its name's extension */
-    }
-    lv_obj_t *t2 = text(r, b, &ss_regular_18, C_SUB);
+    song_detail(b, sizeof b, track, left != NULL);
+    lv_obj_t *t2 = parts->detail = text(r, b, &ss_regular_18, C_SUB);
     sl_place(t2, lead, ty + lh1);
     lv_obj_set_width(t2, tw);
     lv_obj_set_height(t2, lh2);
@@ -4976,26 +5026,29 @@ static lv_obj_t *song_row(lv_obj_t *parent, int track, const char *left, intptr_
         lv_obj_set_style_text_align(t1, LV_TEXT_ALIGN_LEFT, 0);
         lv_obj_set_style_text_align(t2, LV_TEXT_ALIGN_LEFT, 0);
     }
+    song_mark(parts, left != NULL, track == np_love_track);
     lv_obj_add_event_cb(r, song_row_sized, LV_EVENT_SIZE_CHANGED, NULL);
     lv_obj_add_event_cb(r, sel_tap_cb, LV_EVENT_CLICKED, NULL);   /* first: picking a song is not playing it */
-    on_click(r, left ? song_album_cb : song_all_cb, (void *)ud);
-    lv_obj_add_flag(r, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+    on_click(r, song_open_cb, position);
     lv_obj_set_user_data(r, (void *)(intptr_t)track);
     lv_obj_add_event_cb(r, row_long_cb, LV_EVENT_LONG_PRESSED, NULL);
-    sw_attach(r, track);    /* swipe left to queue, right to add to a playlist */
+    sw_attach(r, track);    /* must see the initial contact before list_press */
+    list_press_attach(r);
     if (sel_picking(parent)) sel_mark(r, track);   /* picking songs: a mark where the dots were */
     else
     {
-        lv_obj_t *more = icon_btn(r, NULL, SL_ROW_MORE_W, kebab_cb, (void *)(intptr_t)track);   /* three dots: more */
+        lv_obj_t *more = icon_btn(r, NULL, SL_ROW_MORE_W, kebab_cb, NULL);   /* three dots: more */
+        parts->more = more;
+        list_press_attach(more);
         sl_align(more, LV_ALIGN_RIGHT_MID, -SL_ROW_MORE_IN, 0);
     }
     return r;
 }
 
-/* Keep long song lists bounded: only visible rows and a small overscan
- * are instantiated. Covers/events are released as rows leave the pool. */
+/* Keep long song lists bounded to visible rows and a small overscan. */
 struct song_list_view {
     lv_obj_t *body, *host, *rows[14];
+    struct song_parts parts[14];
     const int *tracks;
     int *owned;              /* SL_LIST_CUSTOM: the list, freed with the view */
     int count, album, indexes[14];
@@ -5008,19 +5061,56 @@ static int song_row_y(const struct song_list_view *v, int k) { return k * SL_ROW
 /* album value for a list of any songs (smart playlists, search results):
  * rows look like All songs, and a tap plays this list from that row */
 #define SL_LIST_CUSTOM (-2)
-static void song_custom_cb(lv_event_t *e)
+/* Both playback and row actions must follow the current binding. A
+ * playlist can contain the same track at more than one position. */
+static void song_open_cb(lv_event_t *e)
 {
-    struct song_list_view *v = lv_event_get_user_data(e);
-    int k = lv_obj_get_y(lv_event_get_current_target(e)) / SL_ROW_PITCH;
-    if (k < 0 || k >= v->count) return;
-    if (play_list(v->tracks, v->count, k, false)) np_show_auto();
+    lv_obj_t *row = lv_event_get_current_target(e);
+    struct song_list_view *v = lv_obj_get_user_data(lv_obj_get_parent(row));
+    int k = *(int *)lv_event_get_user_data(e);
+    if (!v || k < 0 || k >= v->count || v->tracks[k] != (int)(intptr_t)lv_obj_get_user_data(row)) return;
+    if (v->album >= 0)
+    {
+        if (v->album < sl_lib.n_albums && k < sl_lib.albums[v->album].n_tracks && play_album(v->album, k, false))
+            np_show_auto();
+    }
+    else if (play_list(v->tracks, v->count, k, false)) np_show_auto();
+}
+
+/* Only rebind plain, inactive rows. Replacing a cover box unregisters
+ * its outstanding reads before requesting art for a different album.
+ * Leave the labels, menu button and its three dots in place. */
+static bool song_rebind(struct song_list_view *v, int slot, int track, const char *number)
+{
+    lv_obj_t *row = v->rows[slot];
+    struct song_parts *p = &v->parts[slot];
+    if (!row || !p->more || v->indexes[slot] < 0 || sel_picking(v->host) ||
+        sw_busy() || lv_obj_has_state(row, LV_STATE_PRESSED) || lv_obj_has_state(p->more, LV_STATE_PRESSED) ||
+        lv_anim_get(row, NULL) || lv_obj_get_style_bg_opa(row, 0) != LV_OPA_TRANSP) return false;
+    int prev = (int)(intptr_t)lv_obj_get_user_data(row);
+    const struct sl_track *t = &sl_lib.tracks[track];
+    if (number) lv_label_set_text(p->lead, number);
+    else if (sl_lib.tracks[prev].album != t->album)
+    {
+        lv_obj_delete(p->lead);
+        p->lead = song_cover(row, t->album);
+        lv_obj_move_to_index(p->lead, 0);
+    }
+    char b[160];
+    song_detail(b, sizeof b, track, number != NULL);
+    lv_label_set_text(p->title, sl_tr(t->title));
+    lv_label_set_text(p->detail, sl_tr(b));
+    song_mark(p, number != NULL, track == np_love_track);
+    lv_obj_set_user_data(row, (void *)(intptr_t)track);
+    return true;
 }
 static void song_list_bind(struct song_list_view *v)
 {
     if (v->binding) return;
     v->binding = true;
     int y = lv_obj_get_scroll_y(v->body) - lv_obj_get_y(v->host);
-    int first = y / SL_ROW_PITCH;
+    /* Disc headers can put the last row beyond count * pitch. */
+    int first = LV_MIN(y / SL_ROW_PITCH, v->count - 1);
     while (first > 0 && song_row_y(v, first) > y) first--;
     first -= 2;
     if (first < 0) first = 0;
@@ -5029,18 +5119,20 @@ static void song_list_bind(struct song_list_view *v)
     {
         int slot = k % 14;
         if (v->indexes[slot] == k) continue;
-        if (v->rows[slot]) lv_obj_delete(v->rows[slot]);
-        char number[16];
         int track = v->tracks[k];
-        snprintf(number, sizeof number, "%d", sl_lib.tracks[track].num > 0 ? sl_lib.tracks[track].num : k + 1);
-        intptr_t data = v->album < 0 ? k : (intptr_t)(((uintptr_t)v->album << 16) | (unsigned)k);
-        v->rows[slot] = song_row(v->host, track, v->album < 0 ? NULL : number, data);
-        lv_obj_set_pos(v->rows[slot], 0, song_row_y(v, k));
-        if (v->album == SL_LIST_CUSTOM)
+        char number[16];
+        const char *left = NULL;
+        if (v->album >= 0)
         {
-            lv_obj_remove_event_cb(v->rows[slot], song_all_cb);
-            lv_obj_add_event_cb(v->rows[slot], song_custom_cb, LV_EVENT_CLICKED, v);
+            snprintf(number, sizeof number, "%d", sl_lib.tracks[track].num > 0 ? sl_lib.tracks[track].num : k + 1);
+            left = number;
         }
+        if (!song_rebind(v, slot, track, left))
+        {
+            if (v->rows[slot]) lv_obj_delete(v->rows[slot]);
+            v->rows[slot] = song_row(v->host, track, left, &v->indexes[slot], &v->parts[slot]);
+        }
+        lv_obj_set_pos(v->rows[slot], 0, song_row_y(v, k));
         v->indexes[slot] = k;
     }
     v->binding = false;
@@ -5054,17 +5146,13 @@ static void song_lists_mark(int was, int now)
     {
         struct song_list_view *v = song_views[i];
         if (!v) continue;
-        bool any = false;
         for (int slot = 0; slot < 14; slot++)
         {
-            int k = v->indexes[slot];
-            if (k < 0 || !v->rows[slot] || (v->tracks[k] != was && v->tracks[k] != now)) continue;
-            lv_obj_delete(v->rows[slot]);
-            v->rows[slot] = NULL;
-            v->indexes[slot] = -1;
-            any = true;
+            if (v->indexes[slot] < 0 || !v->rows[slot]) continue;
+            int track = (int)(intptr_t)lv_obj_get_user_data(v->rows[slot]);
+            if (track == was || track == now)
+                song_mark(&v->parts[slot], v->album >= 0, track == now);
         }
-        if (any) song_list_bind(v);
     }
 }
 static void song_list_delete(lv_event_t *e)
@@ -6899,6 +6987,7 @@ static lv_obj_t *aa_row(struct row_view *v, int i)
     char b[96], a1[40], a2[40];
     snprintf(b, sizeof b, "%s · %s", sl_count(a1, sizeof a1, n, "%s album", "%s albums"), sl_count(a2, sizeof a2, songs, "%s song", "%s songs"));
     lv_obj_t *r = card_row(v->host, sl_lib.albums[sl_lib.albums_by_artist[k]].artist, b, (intptr_t)(0x10000 | k));
+    list_press_attach(r);
     /* the row knows its artist (k + 1): picking, and a hold for its sheet */
     lv_obj_set_user_data(r, (void *)(intptr_t)(k + 1));
     lv_obj_remove_event_cb(r, card_row_cb);   /* picking takes the tap before the row opens */
@@ -7010,6 +7099,7 @@ static lv_obj_t *tartist_row(struct row_view *v, int i)
     snprintf(b, sizeof b, "%s · %s", sl_count(a1, sizeof a1, tg_albums_of(id), "%s album", "%s albums"),
              sl_count(a2, sizeof a2, tgx.songs[id], "%s song", "%s songs"));
     lv_obj_t *r = card_row(v->host, TG_NAME(id), b, 0);
+    list_press_attach(r);
     lv_obj_remove_event_cb(r, card_row_cb);
     on_click(r, tartist_open_cb, (void *)(intptr_t)id);
     lv_obj_add_event_cb(r, tartist_long_cb, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)id);
@@ -7559,7 +7649,7 @@ static void motion_decel(lv_anim_t *a)
  * and kept in the animation: (dx << 16) | dy. Translation and opacity only. */
 static void home_rush_step(lv_anim_t *a, int32_t v)
 {
-    intptr_t d = (intptr_t)lv_anim_get_user_data(a);
+    uintptr_t d = (uintptr_t)lv_anim_get_user_data(a);
     int dx = (int16_t)(d >> 16), dy = (int16_t)(d & 0xffff);
     int opa = (1024 - v) * 255 / 640;
     lv_obj_set_style_translate_x(a->var, dx * v / 1024, 0);
@@ -7575,7 +7665,7 @@ static void home_rush_start(lv_anim_t *a)
     int dy = ((c.y1 + c.y2) / 2 - H / 2) * 2 / 5;
     dx = LV_CLAMP(-W, dx, W);
     dy = LV_CLAMP(-H, dy, H);
-    lv_anim_set_user_data(a, (void *)(intptr_t)((dx << 16) | (dy & 0xffff)));
+    lv_anim_set_user_data(a, (void *)(uintptr_t)(((uint32_t)dx << 16) | (uint16_t)dy));
 }
 /* The end is set here too. LVGL skips an animation's step when the list of
  * animations changed while it was starting; a tile whose whole arrival fell
@@ -9337,6 +9427,10 @@ static void lv_core_init(void)
         sl_direct_ok = LCD_FBWIDTH == W && fb && ((uintptr_t)fb & 3) == 0 &&
                        !file_exists(ROCKBOX_DIR "/sloppy/partial-flush");
         sl_log("display: %s", sl_direct_ok ? "drawing in place" : "drawing in strips");
+        /* Every position the touch chip has, not the driver's every other.
+         * An empty /.rockbox/sloppy/stock-touch keeps to the driver. */
+        if (file_exists(ROCKBOX_DIR "/sloppy/stock-touch")) sl_log("touch: the stock driver alone");
+        else r1_touch_chip_start();
     }
 #endif
     sl_display_buffers(true);   /* static buffers: a failed allocation can't hand LVGL NULL */
@@ -10002,6 +10096,10 @@ static void sl_kernel_misuse_note(void)
 }
 static void periodic_ui(void)
 {
+#if defined(HIBY_R1) && !defined(SIMULATOR)
+    const char *fallback = r1_touch_chip_take_warning();
+    if (fallback) sl_log("touch: using stock driver (%s)", fallback);
+#endif
     sl_card_error_note();
     statusbar_update();
     mini_update();
@@ -10739,7 +10837,7 @@ static bool touch_idle(uint32_t now)
     lv_timer_t *read = lv_indev_get_read_timer(touch);
     if (touch_paused) return true;
     if (!read || now - last_touch_ms < 1000 || lv_indev_get_scroll_obj(touch) || snake_trail_live() ||
-        (button_status_wdata(&pos) & BUTTON_TOUCHSCREEN)) return false;
+        (button_status_wdata(&pos) & BUTTON_TOUCHSCREEN) || tap_trail_at != button_touch_trail_end()) return false;
     lv_timer_pause(read);
     touch_paused = true;
     return true;
@@ -10748,7 +10846,9 @@ static void touch_wake(long btn, intptr_t pos)
 {
     if (!touch_paused) return;
     touch_paused = false;
-    tap_trail_skip = true;
+    /* On a lit screen keep the samples since touch_idle. The press that
+     * woke us may already have moved and lifted by the time we run. */
+    tap_trail_skip = wallpaper_screen_dark || !(btn & BUTTON_TOUCHSCREEN);
     if ((btn & BUTTON_TOUCHSCREEN) && !(btn & (BUTTON_REL | BUTTON_REPEAT)))
     {
         /* a quick tap can be over before the reader looks: keep where it was.
@@ -10779,6 +10879,11 @@ static void touch_wake(long btn, intptr_t pos)
 static void touch_wake_event(long btn, intptr_t pos)
 {
     if (wallpaper_screen_dark && (btn & BUTTON_TOUCHSCREEN)) return;
+    /* The first contact after idle is read immediately. Give later
+     * presses and lifts the same treatment when the button queue wakes
+     * us between polls. Repeats keep the normal movement cadence. */
+    if (!touch_paused && (btn & BUTTON_TOUCHSCREEN) && !(btn & BUTTON_REPEAT))
+        lv_timer_ready(lv_indev_get_read_timer(touch));
     touch_wake(btn, pos);
 }
 static bool dark_tap_armed, dark_tap_down;
@@ -11263,6 +11368,7 @@ static void sloppy_run(void)
         uint64_t handler_started = sl_perf.name || dev_hud.bar ? sl_perf_now_us() : 0;
         lv_timer_slowest_ms = 0;
         lv_timer_slowest_cb = NULL;
+        touch_motion_ready();
         uint32_t wait = lv_timer_handler();
         if (handler_started)
         {

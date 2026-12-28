@@ -433,6 +433,14 @@ void lv_obj_style_create_transition(lv_obj_t * obj, lv_part_t part, lv_state_t p
     v1 = lv_obj_get_style_prop(obj, part, tr_dsc->prop);
     obj->state = new_state;
 
+    /* A press can turn into a scroll before the press animation has
+     * taken a step. Cancel it if we are already at the release value. */
+    if((prev_state & LV_STATE_PRESSED) && !(new_state & LV_STATE_PRESSED) && !tr_dsc->delay &&
+       v1.ptr == v2.ptr && v1.num == v2.num && lv_color_eq(v1.color, v2.color)) {
+        trans_delete(obj, part, tr_dsc->prop, NULL);
+        return;
+    }
+
     lv_obj_style_t * style_trans = get_trans_style(obj, part);
     lv_style_set_prop((lv_style_t *)style_trans->style, tr_dsc->prop, v1);  /*Be sure `trans_style` has a valid value*/
     lv_obj_refresh_style(obj, tr_dsc->selector, tr_dsc->prop);

@@ -56,6 +56,10 @@ typedef struct {
 
     lv_indev_state_t state; /**< LV_INDEV_STATE_RELEASED or LV_INDEV_STATE_PRESSED*/
     bool continue_reading;  /**< If set to true, the read callback is invoked again, unless the device is in event-driven mode*/
+    bool use_velocity_y;     /**< On release, use the measured speed for a free vertical scroll. */
+    bool resume_y;           /**< The press caught a moving vertical list. */
+    int32_t velocity_y;      /**< Finger speed in pixels/second. Zero ends the drag without a glide. */
+    uint32_t velocity_lead;  /**< Milliseconds of the glide to make up in its first step. */
 } lv_indev_data_t;
 
 typedef void (*lv_indev_read_cb_t)(lv_indev_t * indev, lv_indev_data_t * data);
@@ -301,6 +305,12 @@ lv_dir_t lv_indev_get_scroll_dir(const lv_indev_t * indev);
  * @return pointer to the currently scrolled object or NULL if no scrolling by this indev
  */
 lv_obj_t * lv_indev_get_scroll_obj(const lv_indev_t * indev);
+
+/** Signed finger velocity of an ongoing timed vertical glide, in pixels/second. */
+int32_t lv_indev_get_scroll_velocity_y(const lv_indev_t * indev);
+
+/** Arithmetic guard for the timed vertical integrator, in pixels/second. */
+#define LV_INDEV_MAX_VELOCITY_Y 20000
 
 /**
  * Get the movement vector of an input device (for LV_INDEV_TYPE_POINTER and

@@ -181,6 +181,9 @@ target/hosted/hiby/r3proii/led-r3proii.c
 #if defined(HIBY_R1) && !defined(SIMULATOR)
 target/hosted/hiby/usb-hiby-gadget.c
 target/hosted/hiby/r1/button-r1.c
+#ifndef BOOTLOADER
+target/hosted/hiby/r1/touch-chip.c
+#endif
 target/hosted/hiby/r1/powermgmt-r1.c
 #ifndef BOOTLOADER
 target/hosted/hiby/r1/led-r1.c

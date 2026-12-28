@@ -11,6 +11,7 @@
 #include "lv_indev.h"
 #include "lv_indev_private.h"
 #include "lv_indev_scroll.h"
+#include "../tick/lv_tick.h"
 
 /*********************
  *      DEFINES
@@ -55,6 +56,13 @@ void lv_indev_scroll_handler(lv_indev_t * indev)
         scroll_obj = lv_indev_find_scroll_obj(indev);
         if(scroll_obj == NULL) return;
 
+        /* GabagoolOS: a new drag can catch a list returning from its edge.
+         * Cancel the old Y animation at the current position, or its next
+         * tick overwrites the movement just applied by the finger. */
+        if(indev->pointer.scroll_dir == LV_DIR_VER && lv_obj_get_scroll_snap_y(scroll_obj) == LV_SCROLL_SNAP_NONE) {
+            lv_obj_scroll_to_y(scroll_obj, lv_obj_get_scroll_y(scroll_obj), LV_ANIM_OFF);
+            if(indev->reset_query) return;
+        }
         init_scroll_limits(indev);
 
         lv_obj_remove_state(indev->pointer.act_obj, LV_STATE_PRESSED);
@@ -94,7 +102,13 @@ void lv_indev_scroll_handler(lv_indev_t * indev)
     else {
         int32_t st = lv_obj_get_scroll_top(scroll_obj);
         int32_t sb = lv_obj_get_scroll_bottom(scroll_obj);
-        diff_y = elastic_diff(scroll_obj, indev->pointer.vect.y, st, sb, LV_DIR_VER);
+        /* Give the finger full travel back into range. Keep resistance
+         * when pulling further out and keep the throw physics unchanged. */
+        int32_t dy = indev->pointer.vect.y;
+        if(((st < 0 && dy < 0 && sb > 0) || (sb < 0 && dy > 0 && st > 0)) &&
+           lv_obj_get_scroll_snap_y(scroll_obj) == LV_SCROLL_SNAP_NONE &&
+           lv_obj_has_flag(scroll_obj, LV_OBJ_FLAG_SCROLL_ELASTIC)) diff_y = dy;
+        else diff_y = elastic_diff(scroll_obj, dy, st, sb, LV_DIR_VER);
     }
 
     lv_dir_t scroll_dir = lv_obj_get_scroll_dir(scroll_obj);
@@ -112,6 +126,43 @@ void lv_indev_scroll_handler(lv_indev_t * indev)
     indev->pointer.scroll_sum.y += diff_y;
 }
 
+/* Free vertical lists with a measured lift speed. Integrate drag over
+ * elapsed time instead of losing a percentage of the speed per frame.
+ * A little constant friction stops the slow tail. Keep fractional pixels
+ * between frames and bound the jump after a long stall. */
+static int32_t throw_step_y(lv_indev_t * indev, int32_t top, int32_t bottom)
+{
+    uint32_t now = lv_tick_get();
+    int32_t dt = LV_MIN(now - indev->pointer.throw_tick, 64U);
+    indev->pointer.throw_tick = now;
+    if(!dt) return 0; /* Starting an animation can call it twice in the same tick. */
+
+    int32_t v = indev->pointer.velocity_y;
+    int32_t speed = LV_ABS(v);
+    /* Keep the ordinary drag and stopping distance. Carry a little more
+     * of a fast glide through the interval between successive swipes. */
+    int32_t decay_ms = 380 + LV_CLAMP(0, (speed - 4800) / 32, 180);
+    /* Trapezoidal step for dv/dt = -(speed + 160) / decay_ms. */
+    int32_t next = speed - (2 * dt * (speed + 160) + decay_ms + dt / 2) / (2 * decay_ms + dt);
+    if(next < 60) next = 0;
+    if(v < 0) next = -next;
+    int32_t travel = indev->pointer.remainder_y + (v + next) * dt / 2;
+    int32_t dy = travel / 1000;
+    indev->pointer.remainder_y = travel % 1000;
+
+    /* Once at an edge, give the existing spring a small overshoot.
+     * A frame spanning the edge should not fly a whole row past it. */
+    int32_t room = v > 0 ? LV_MAX(top, 0) : LV_MAX(bottom, 0);
+    if(LV_ABS(dy) >= room) {
+        int32_t over = lv_obj_has_flag(indev->pointer.scroll_obj, LV_OBJ_FLAG_SCROLL_ELASTIC) ?
+                       LV_MIN((LV_ABS(dy) - room) / ELASTIC_SLOWNESS_FACTOR, 32) : 0;
+        dy = v > 0 ? room + over : -room - over;
+        next = 0;
+    }
+    indev->pointer.velocity_y = next;
+    return dy;
+}
+
 void lv_indev_scroll_throw_handler(lv_indev_t * indev)
 {
     lv_obj_t * scroll_obj = indev->pointer.scroll_obj;
@@ -123,6 +174,7 @@ void lv_indev_scroll_throw_handler(lv_indev_t * indev)
     if(lv_obj_has_flag(scroll_obj, LV_OBJ_FLAG_SCROLL_MOMENTUM) == false) {
         indev->pointer.scroll_throw_vect.y = 0;
         indev->pointer.scroll_throw_vect.x = 0;
+        indev->pointer.velocity_y = 0;
     }
 
     lv_scroll_snap_t align_x = lv_obj_get_scroll_snap_x(scroll_obj);
@@ -132,16 +184,18 @@ void lv_indev_scroll_throw_handler(lv_indev_t * indev)
         indev->pointer.scroll_throw_vect.x = 0;
         /*If no snapping "throw"*/
         if(align_y == LV_SCROLL_SNAP_NONE) {
-            indev->pointer.scroll_throw_vect.y =
-                indev->pointer.scroll_throw_vect.y * (100 - scroll_throw) / 100;
-
             int32_t sb = lv_obj_get_scroll_bottom(scroll_obj);
             int32_t st = lv_obj_get_scroll_top(scroll_obj);
-
-            indev->pointer.scroll_throw_vect.y = elastic_diff(scroll_obj, indev->pointer.scroll_throw_vect.y, st, sb,
-                                                              LV_DIR_VER);
-
-            lv_obj_scroll_by_raw(scroll_obj, 0,  indev->pointer.scroll_throw_vect.y);
+            int32_t dy;
+            if(indev->pointer.velocity_y) {
+                dy = throw_step_y(indev, st, sb);
+            }
+            else {
+                dy = indev->pointer.scroll_throw_vect.y * (100 - scroll_throw) / 100;
+                dy = elastic_diff(scroll_obj, dy, st, sb, LV_DIR_VER);
+                indev->pointer.scroll_throw_vect.y = dy;
+            }
+            lv_obj_scroll_by_raw(scroll_obj, 0, dy);
             if(indev->reset_query) return;
         }
         /*With snapping find the nearest snap point and scroll there*/
@@ -182,7 +236,7 @@ void lv_indev_scroll_throw_handler(lv_indev_t * indev)
     }
 
     /*Check if the scroll has finished*/
-    if(indev->pointer.scroll_throw_vect.x == 0 && indev->pointer.scroll_throw_vect.y == 0) {
+    if(!indev->pointer.velocity_y && indev->pointer.scroll_throw_vect.x == 0 && indev->pointer.scroll_throw_vect.y == 0) {
         /*Revert if scrolled in*/
         /*If vertically scrollable and not controlled by snap*/
         if(align_y == LV_SCROLL_SNAP_NONE) {
@@ -275,6 +329,11 @@ lv_obj_t * lv_indev_find_scroll_obj(lv_indev_t * indev)
     bool ver_en = false;
     indev->pointer.scroll_sum.x += indev->pointer.vect.x;
     indev->pointer.scroll_sum.y += indev->pointer.vect.y;
+    /* A touch that stopped this glide cannot click a row. Pick up a
+     * clear vertical continuation sooner, keeping the normal threshold
+     * on a stationary list and for sideways actions. */
+    if(indev->pointer.resume_y && LV_ABS(indev->pointer.scroll_sum.y) > 2 * LV_ABS(indev->pointer.scroll_sum.x))
+        scroll_limit = LV_MIN(scroll_limit, 5);
 
     while(obj_act) {
         /*Get the transformed scroll_sum with this object*/
@@ -426,6 +485,11 @@ lv_obj_t * lv_indev_find_scroll_obj(lv_indev_t * indev)
     if(obj_candidate) {
         indev->pointer.scroll_dir = dir_candidate;
         indev->pointer.scroll_obj = obj_candidate;
+        /* Once a list wins the gesture, follow the whole movement from
+         * touch-down, including small steps while it could still be a tap. */
+        if(dir_candidate == LV_DIR_VER && lv_obj_get_scroll_dir(obj_candidate) == LV_DIR_VER &&
+           lv_obj_get_scroll_snap_y(obj_candidate) == LV_SCROLL_SNAP_NONE)
+            indev->pointer.vect.y = indev->pointer.scroll_sum.y;
         indev->pointer.scroll_sum.x = 0;
         indev->pointer.scroll_sum.y = 0;
     }

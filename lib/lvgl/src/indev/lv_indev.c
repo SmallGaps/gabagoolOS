@@ -89,6 +89,7 @@ static inline void indev_scroll_throw_anim_reset(lv_indev_t * indev)
     if(indev) {
         indev->pointer.scroll_throw_vect.x = 0;
         indev->pointer.scroll_throw_vect.y = 0;
+        indev->pointer.velocity_y = 0;
         indev->scroll_throw_anim = NULL;
     }
 }
@@ -499,6 +500,11 @@ lv_obj_t * lv_indev_get_scroll_obj(const lv_indev_t * indev)
     return indev->pointer.scroll_obj;
 }
 
+int32_t lv_indev_get_scroll_velocity_y(const lv_indev_t * indev)
+{
+    return lv_indev_get_scroll_obj(indev) ? indev->pointer.velocity_y : 0;
+}
+
 void lv_indev_get_vect(const lv_indev_t * indev, lv_point_t * point)
 {
     point->x = 0;
@@ -711,10 +717,19 @@ static void indev_pointer_proc(lv_indev_t * i, lv_indev_data_t * data)
     /*Process the diff first as scrolling will be processed in indev_proc_release*/
     indev_proc_pointer_diff(i);
 
+    i->pointer.resume_y = data->resume_y;
     if(i->state == LV_INDEV_STATE_PRESSED) {
         indev_proc_press(i);
     }
     else {
+        lv_obj_t * list = i->pointer.scroll_obj;
+        if(data->use_velocity_y && list && i->pointer.act_obj && i->pointer.scroll_dir == LV_DIR_VER &&
+           lv_obj_get_scroll_snap_y(list) == LV_SCROLL_SNAP_NONE) {
+            i->pointer.scroll_throw_vect.x = i->pointer.scroll_throw_vect.y = 0;
+            i->pointer.velocity_y = LV_CLAMP(-LV_INDEV_MAX_VELOCITY_Y, data->velocity_y, LV_INDEV_MAX_VELOCITY_Y);
+            i->pointer.remainder_y = 0;
+            i->pointer.throw_tick = lv_tick_get() - data->velocity_lead;
+        }
         indev_proc_release(i);
     }
 
@@ -1368,6 +1383,9 @@ static void indev_proc_release(lv_indev_t * indev)
 
         /*Get the transformed vector with this object*/
         if(scroll_obj) {
+            /* The list owns the throw now. Recycling the released row
+             * must not reset the pointer and stop its parent's glide. */
+            indev->pointer.last_obj = NULL;
             int16_t angle = 0;
             int16_t scale_x = 256;
             int16_t scale_y = 256;
@@ -1394,7 +1412,13 @@ static void indev_proc_release(lv_indev_t * indev)
 
     if(scroll_obj) {
         if(!indev->scroll_throw_anim) {
-            indev_scroll_throw_anim_start(indev);
+            /* A stationary release needs only the edge/scroll-end check.
+             * Don't leave a zero-speed animation to run on the next drag. */
+            if(!indev->pointer.velocity_y && !indev->pointer.scroll_throw_vect.y &&
+               indev->pointer.scroll_dir == LV_DIR_VER && lv_obj_get_scroll_snap_y(scroll_obj) == LV_SCROLL_SNAP_NONE)
+                lv_indev_scroll_throw_handler(indev);
+            else
+                indev_scroll_throw_anim_start(indev);
         }
 
         if(indev_reset_check(indev)) return;
@@ -1474,6 +1498,7 @@ static void indev_proc_reset_query_handler(lv_indev_t * indev)
         indev->pointer.scroll_obj = NULL;
         indev->pointer.scroll_throw_vect.x = 0;
         indev->pointer.scroll_throw_vect.y = 0;
+        indev->pointer.velocity_y = 0;
         indev->pointer.gesture_sum.x     = 0;
         indev->pointer.gesture_sum.y     = 0;
         indev->reset_query                     = 0;
@@ -1738,4 +1763,7 @@ static void indev_scroll_throw_anim_start(lv_indev_t * indev)
     lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
 
     indev->scroll_throw_anim = lv_anim_start(&a);
+
+    /* With time to make up, the first step can already end the throw. */
+    if(indev->pointer.scroll_obj == NULL) lv_anim_delete(indev, indev_scroll_throw_anim_cb);
 }
