@@ -418,33 +418,22 @@ static unsigned mt_rand(void)
 static int mt_pick_album(const int *avoid, int n_avoid)
 {
     if (!sl_lib.n_albums) return -1;
-    int a = -1, looked = 0;
+    int fallback = -1;
     for (int tries = 0; tries < 8; tries++)
     {
-        a = (int)(mt_rand() % (unsigned)sl_lib.n_albums);
+        int a = (int)(mt_rand() % (unsigned)sl_lib.n_albums);
         bool dup = false;
         for (int k = 0; k < n_avoid; k++) if (avoid[k] == a) dup = true;
         if (dup) continue;
-        /* what is known of its cover first: asking the card each time held
-         * the start screen 2 s when the library came in (1,700 albums, many
-         * with no cover, eight looks a tile) */
+        /* A mosaic swap must not search the card on the tile timer. */
         int known = sl_art_state(a);
-        if (known == 1) break;
-        if (known == 0 || looked >= 2) continue;
-        looked++;
-        if (sl_art_src(a, SL_ART_PAGE)) break;
+        if (known == 1) return a;
+        if (fallback < 0 || known < 0) fallback = a;
     }
-    return a;
+    return fallback >= 0 ? fallback : (int)(mt_rand() % (unsigned)sl_lib.n_albums);
 }
 
-static void mt_art_scale_cb(lv_event_t *e)
-{
-    lv_obj_t *child = lv_event_get_param(e);
-    if (child && lv_obj_check_type(child, &lv_image_class))
-        lv_image_set_scale(child, (uint32_t)(uintptr_t)lv_event_get_user_data(e));
-}
-/* An album cover at any size: the nearest thumbnail the art cache makes,
- * scaled. Until it exists, the album's colour and a note. */
+/* Leave the coloured note in place until the thumbnail is ready. */
 static lv_obj_t *mt_art(lv_obj_t *parent, int album, const char *key, int size)
 {
     lv_obj_t *art = box(parent);
@@ -462,13 +451,7 @@ static lv_obj_t *mt_art(lv_obj_t *parent, int album, const char *key, int size)
     if (album < 0) return art;
     /* scaled once, so redraws of a live tile just copy pixels; read and
      * scaled beside the UI, so a peek or a swap does not hold it */
-    if (sl_art_apply_scaled_async(art, album, size + 2)) return art;
-    int thumb = size <= SL_ART_ROW ? SL_ART_ROW : size <= SL_ART_PAGE ? SL_ART_PAGE : SL_ART_GRID;
-    /* rounded up and a touch over: a scaled cover never leaves a hairline of tile */
-    if (size != thumb)
-        lv_obj_add_event_cb(art, mt_art_scale_cb, LV_EVENT_CHILD_CREATED,
-                            (void *)(uintptr_t)((256 * size + thumb - 1) / thumb + 2));
-    sl_art_apply(art, album, thumb);
+    sl_art_apply_scaled_async(art, album, size + 2);
     return art;
 }
 static lv_obj_t *mt_album_art(lv_obj_t *parent, int album, int size)
@@ -806,7 +789,7 @@ static bool mt_cf_back(struct mt_slot *s)
 {
     if (!sl_lib.n_albums) return false;
     int step = 1;
-    while (step < 6 && !sl_art_src(mt_cf_album(mt.cf_pos + step), SL_ART_PAGE)) step++;
+    while (step < 6 && sl_art_state(mt_cf_album(mt.cf_pos + step)) == 0) step++;
     if (step == 6) step = 1;
     mt.cf_pos += step;
     int a = mt_cf_album(mt.cf_pos);
@@ -1871,7 +1854,10 @@ static void mt_tick(lv_timer_t *t)
     mt_step_at = sl_ms();
     if (mt.dragging && !(touch && lv_indev_get_state(touch) == LV_INDEV_STATE_PRESSED)) mt_drop();
     if (!mt.page || npages > 1 || overlay_visible() || sl_power_hides_ui()) return;   /* only while seen */
-    mt.ticks++;
+    /* Let a swipe finish before starting a tile flip or a cover swap.
+     * Keep the clock and playback information current in the meantime. */
+    bool moving = touch_down_since || (touch && lv_indev_get_scroll_obj(touch));
+    if (!moving) mt.ticks++;
     struct tm *tm = get_time();
     if (tm->tm_min != mt.last_min) { mt_clock_update(); mt_step("the clock", -1); }
     struct mp3entry *id3 = something_playing() ? audio_current_track() : NULL;
@@ -1899,6 +1885,7 @@ static void mt_tick(lv_timer_t *t)
             if (mt.slot[k].id == TL_ALBUMS || mt.slot[k].id == TL_COVERFLOW) mt_fill(&mt.slot[k]);
         mt_step("the album tiles, the library in", -1);
     }
+    if (moving) return;
     if (mt.cf_flow_at && mt.ticks >= mt.cf_flow_at)
     {
         mt.cf_flow_at = 0;
@@ -1940,6 +1927,7 @@ static void mt_tick(lv_timer_t *t)
             bool made = mt_back(s);
             mt_step("the back", s->id);
             if (!made) continue;
+            sl_art_preload_tile(s->back);
             mt.peek_next = at + 1;
             break;
         }
@@ -2038,6 +2026,15 @@ static void mt_app_act(lv_obj_t *body, int d)
 /* a tap on the empty part of the page ends editing */
 static void mt_page_click(lv_event_t *e) { (void)e; if (!g_dragged) mt_edit_exit(); }
 
+/* Between tiles the wallpaper stays in screen coordinates. Leave the
+ * controls, badges and rearrangement animations in edit mode live. */
+static void mt_scroll_begin(lv_event_t *e)
+{
+    if (lv_event_get_current_target(e) != mt.body) return;
+    if (!mt_busy()) scroll_cache_start(e, mt.grid);
+    else if (scroll_cache.obj == mt.body) scroll_cache_forget();
+}
+
 static void metro_home_page(void)
 {
     lv_obj_t *p = box(ui_screen());
@@ -2103,5 +2100,12 @@ static void metro_home_page(void)
     mt.pet_timer = lv_timer_create(mt_pet_tick, 220, NULL);
     lv_obj_add_event_cb(p, mt_page_deleted, LV_EVENT_DELETE, NULL);
     ptr_attach(p, body, mt_page_ink());
+    int wall = wallpaper_id(false);
+    if (wall && wall != WALL_COLOR)
+    {
+        lv_obj_add_event_cb(body, mt_scroll_begin, LV_EVENT_DRAW_MAIN_BEGIN, NULL);
+        lv_obj_add_event_cb(body, scroll_cache_deleted, LV_EVENT_DELETE, NULL);
+        lv_obj_add_event_cb(mt.grid, scroll_cache_deleted, LV_EVENT_DELETE, NULL);
+    }
     pages[npages++] = p;
 }

@@ -1,4 +1,250 @@
-/* Timed touch and gesture checks using the simulator input queue. */
+/* SLOPPY_SCROLL_TEST=1: real pointer input, rendering and inertia on the
+ * R1's direct buffer. The clock and the card are the harness's. */
+
+/* Compare the cached picture with a second paint at the same instant.
+ * lv_refr_now would advance animations, including the throw, a second time. */
+static void scroll_check_pixels(void)
+{
+    static uint16_t seen[W * H];
+    lv_timer_t *refresh = lv_display_get_refr_timer(disp);
+    /* Flush only pending damage. A full redraw here would cover up
+     * mistakes at the edges of the HUD and mini player. */
+    lv_display_refr_timer(refresh);
+    memcpy(seen, pixels, sizeof seen);
+    lv_scroll_cache_t *cache = disp->scroll_cache;
+    disp->scroll_cache = NULL;
+    lv_inv_area(disp, &(lv_area_t){ 0, 0, W - 1, H - 1 });
+    lv_display_refr_timer(refresh);
+    assert(!disp->scroll_cache);
+    disp->scroll_cache = cache;
+    assert(!memcmp(seen, pixels, sizeof seen));
+}
+
+/* A slow scroll can uncover a single scan line. Make every row of the
+ * viewport such a strip, then compare the result to a single live paint. */
+static void scroll_check_strips(lv_obj_t *body)
+{
+    lv_timer_t *refresh = lv_display_get_refr_timer(disp);
+    lv_display_refr_timer(refresh);
+    scroll_cache_forget();
+    lv_area_t box;
+    lv_obj_get_coords(body, &box);
+    for (int y = box.y1; y <= box.y2; y++)
+    {
+        lv_inv_area(disp, &(lv_area_t){ 0, y, W - 1, y });
+        lv_display_refr_timer(refresh);
+    }
+    assert(scroll_cache.obj == body);
+    scroll_check_pixels();
+}
+
+static void scroll_swipes(lv_obj_t *body, bool check)
+{
+    for (int dir = 0; dir < 2; dir++)
+    {
+        int start = lv_obj_get_scroll_y(body);
+        int y = dir ? 220 : 674;
+        t_x = 200;
+        t_down = true;
+        for (int i = 0; i <= 20; i++)
+        {
+            int dy = (dir ? 24 : -24) * i;
+            t_y = y + dy;
+            t_sample(t_x, t_y, true, test_tick + (i ? 16 : 1));
+            if (i) pf_frame(16);
+            else
+            {
+                /* A second press arriving just after a poll. */
+                lv_timer_reset(lv_indev_get_read_timer(touch));
+                touch_wake_event(BUTTON_TOUCHSCREEN, (t_x << 16) | t_y);
+                test_tick++;
+                lv_timer_handler();
+                assert(lv_indev_get_state(touch) == LV_INDEV_STATE_PRESSED);
+            }
+            /* At 674 the song row extends into the bottom padding. It
+             * used to scroll itself into view and lose 242 px of a drag. */
+            assert(lv_obj_get_scroll_y(body) == start - dy);
+            if (check) scroll_check_pixels();
+        }
+        t_down = false;
+        t_sample(0, 0, false, test_tick + 1);
+        touch_wake_event(BUTTON_TOUCHSCREEN | BUTTON_REL, 0);
+        test_tick++;
+        lv_timer_handler();
+        assert(lv_indev_get_state(touch) == LV_INDEV_STATE_RELEASED);
+        for (int i = 0; i < 61; i++)
+        {
+            test_tick += 16;
+            lv_timer_handler();
+            if (check && lv_indev_get_scroll_obj(touch)) scroll_check_pixels();
+        }
+    }
+    assert(!lv_obj_get_scroll_y(body) && !lv_indev_get_scroll_obj(touch));
+}
+
+static void scroll_measure(lv_obj_t *body, const char *name)
+{
+    for (int i = 0; i < 70; i++) frame(16);
+    assert(scroll_cache.obj == body && disp->scroll_cache);
+    /* Prime a settled frame after the snow and intro animation. */
+    lv_obj_invalidate(lv_screen_active());
+    frame(16);
+    scroll_swipes(body, true);
+    /* Run the same motions with and without the spare buffer. No timing
+     * threshold: these are host CPU microseconds, not physical panel FPS. */
+    uint16_t *spare = qp_sharp_px;
+    for (int use = 0; use < 2; use++)
+    {
+        scroll_cache_forget();
+        qp_sharp_px = use ? spare : NULL;
+        lv_obj_invalidate(body);
+        frame(50);
+        assert(!!disp->scroll_cache == use);
+        pf_begin(name);
+        for (int r = 0; r < 5; r++) scroll_swipes(body, false);
+        double cpu[200];
+        assert(pf.n == 200);
+        int n = 0;
+        for (int i = 0; i < pf.n; i++)
+            if (pf.px[i]) cpu[n++] = pf.us[i] - pf.flush_us[i];
+        assert(n == 200);
+        qsort(cpu, n, sizeof *cpu, pf_cmp);
+        printf("scroll %-10s %-6s %d frames, host CPU us p50 %.0f p95 %.0f p99 %.0f max %.0f\n",
+               name, use ? "reuse" : "live", n, cpu[n/2], cpu[n*95/100], cpu[n*99/100], cpu[n-1]);
+    }
+}
+
+static void scroll_painted(lv_event_t *e)
+{
+    int *paints = lv_event_get_user_data(e);
+    (*paints)++;
+}
+
+/* Compare a live repaint with a hit on the same visible card. This also
+ * catches falling back to the live painter for every frame of a bounce. */
+static void scroll_bounce(lv_obj_t *body)
+{
+    lv_obj_t *card = lv_indev_search_obj(pages[0], &(lv_point_t){200, 300});
+    assert(card && card != body);
+    int paints = 0;
+    lv_obj_add_event_cb(card, scroll_painted, LV_EVENT_DRAW_MAIN, &paints);
+    lv_obj_invalidate(body);
+    frame(50);
+    assert(paints);
+    int steps[] = { 12, -12, -24, 24 };
+    for (unsigned i = 0; i < ARRAYLEN(steps); i++)
+    {
+        paints = 0;
+        lv_obj_scroll_by(body, 0, steps[i], LV_ANIM_OFF);
+        frame(16);
+        assert(!paints);
+        scroll_check_pixels();
+        assert(paints);   /* the live reference drew the card */
+    }
+    lv_obj_remove_event_cb(card, scroll_painted);
+}
+
+static int scroll_ground_px;
+static void scroll_ground(lv_event_t *e)
+{
+    if (disp->scroll_cache) scroll_ground_px += lv_area_get_size(&lv_event_get_layer(e)->_clip_area);
+}
+
+/* Nothing is painted beneath the lines that come from the cache, whatever
+ * is done to the page around them. */
+static void scroll_backgrounds(lv_obj_t *body)
+{
+    lv_obj_t *page = lv_obj_get_parent(body);
+    lv_obj_add_event_cb(page, scroll_ground, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_scroll_to_y(body, 400, LV_ANIM_OFF);
+    frame(16);
+    scroll_ground_px = 0;
+    lv_obj_scroll_by(body, 0, -12, LV_ANIM_OFF);
+    lv_display_refr_timer(lv_display_get_refr_timer(disp));
+    assert(scroll_ground_px == 12 * W);
+    lv_obj_remove_event_cb(page, scroll_ground);
+    for (int i = 0; i < 6; i++)
+    {
+        switch (i)
+        {
+        case 0: lv_obj_set_style_bg_opa(page, LV_OPA_50, 0); break;
+        case 2: lv_obj_set_style_radius(page, 40, 0); lv_obj_set_style_clip_corner(page, true, 0);
+            /* fall through */
+        case 1: lv_obj_set_height(page, 500); break;       /* the list goes on past its page */
+        case 3: lv_obj_set_x(page, 90); break;
+        case 4: lv_obj_set_style_opa_layered(page, LV_OPA_50, 0); break;
+        case 5: lv_obj_add_flag(body, LV_OBJ_FLAG_HIDDEN); break;
+        }
+        for (int k = 0; k < 6; k++)
+        {
+            lv_obj_scroll_by(body, 0, k & 1 ? 90 : -37, LV_ANIM_OFF);
+            lv_inv_area(disp, &(lv_area_t){ 30 * k, 200, 200 + 30 * k, 420 });
+            scroll_check_pixels();
+        }
+        lv_obj_remove_local_style_prop(page, LV_STYLE_BG_OPA, 0);
+        lv_obj_remove_local_style_prop(page, LV_STYLE_RADIUS, 0);
+        lv_obj_remove_local_style_prop(page, LV_STYLE_CLIP_CORNER, 0);
+        lv_obj_remove_local_style_prop(page, LV_STYLE_OPA_LAYERED, 0);
+        lv_obj_set_height(page, H);
+        lv_obj_set_x(page, 0);
+        lv_obj_remove_flag(body, LV_OBJ_FLAG_HIDDEN);
+        frame(16);
+        scroll_check_pixels();
+    }
+    lv_obj_scroll_to_y(body, 0, LV_ANIM_OFF);
+    frame(16);
+}
+
+/* The A-Z rail beside the rows stays as it is while they move. */
+static void scroll_rail(lv_obj_t *body)
+{
+    lv_obj_t *rail = lv_indev_search_obj(lv_screen_active(), &(lv_point_t){AZ_X + AZ_W / 2, 400});
+    assert(rail && lv_obj_get_width(rail) == AZ_W && scroll_cache.x2 == AZ_X - 1);
+    lv_obj_scroll_by(body, 0, -20, LV_ANIM_OFF);
+    for (int i = 0; i < 20; i++) frame(16);       /* a scroll wakes it once */
+    int paints = 0;
+    lv_obj_add_event_cb(rail, scroll_painted, LV_EVENT_DRAW_MAIN, &paints);
+    for (int i = 0; i < 8; i++)
+    {
+        lv_obj_scroll_by(body, 0, i & 1 ? 11 : -13, LV_ANIM_OFF);   /* still the same letter */
+        lv_display_refr_timer(lv_display_get_refr_timer(disp));
+        assert(!paints);
+        scroll_check_pixels();                    /* this paints all of it */
+        lv_inv_area(disp, &(lv_area_t){ AZ_X + 5, 200 + i, W - 1, 400 });
+        scroll_check_pixels();                    /* just some of it, no rows */
+        paints = 0;
+    }
+    lv_obj_remove_event_cb(rail, scroll_painted);
+    lv_obj_scroll_to_y(body, 0, LV_ANIM_OFF);
+    frame(16);
+}
+
+/* Reverse a swipe while the top of the list is still springing back.
+ * A new drag and the old return animation used to fight for 10 frames. */
+static void scroll_catch_bounce(lv_obj_t *body)
+{
+    touch_at(250, 240, true);
+    for (int i = 1; i <= 12; i++) touch_at(250, 240 + i * 24, true);
+    touch_at(250, 528, false);
+    for (int i = 0; i < 4; i++) frame(16);
+    touch_at(250, 620, true);
+    int start = lv_obj_get_scroll_y(body);
+    assert(start < 0);
+    for (int i = 1; i <= 10; i++)
+    {
+        t_y = 620 - 24 * i;
+        test_tick += 16;
+        t_trail(250, t_y, true);
+        lv_timer_handler();
+        assert(lv_obj_get_scroll_y(body) == start + i * 24);
+        scroll_check_pixels();
+    }
+    touch_at(250, 380, false);
+    for (int i = 0; i < 60; i++) frame(16);
+    lv_obj_scroll_to_y(body, 0, LV_ANIM_OFF);
+    frame(16);
+}
+
 /* Feed the panel and the UI clock separately. A slow frame can contain
  * an entire flick, or a lift followed immediately by the next swipe. */
 static int list_taps, list_holds;
@@ -588,6 +834,48 @@ static void slide_input(int x, bool down)
     list_poll(x, 380, down, 16);
 }
 
+static void count_refresh_request(lv_event_t *e)
+{
+    int *requests = lv_event_get_user_data(e);
+    (*requests)++;
+}
+
+/* Repeated style changes within one suspended batch should wake a
+ * sleeping refresh timer once. Sizes must still reflect the final text. */
+static void page_layout_checks(void)
+{
+    lv_obj_t *page = box(lv_screen_active());
+    lv_obj_t *a = text(page, "A", &ss_regular_18, C_TEXT);
+    lv_obj_t *b = text(page, "B", &ss_regular_18, C_TEXT);
+    lv_label_set_long_mode(b, LV_LABEL_LONG_CLIP);
+    lv_obj_update_layout(page);
+    int w = lv_obj_get_width(a), requests = 0;
+    lv_timer_t *refresh = lv_display_get_refr_timer(disp);
+    lv_display_add_event_cb(disp, count_refresh_request, LV_EVENT_REFR_REQUEST, &requests);
+    lv_display_enable_invalidation(disp, false);
+    lv_timer_pause(refresh);
+    lv_label_set_text(a, "New title");
+    lv_label_set_text(b, "New title");
+    assert(requests == 1 && !lv_timer_get_paused(refresh));
+    lv_timer_pause(refresh);
+    lv_obj_mark_layout_as_dirty(b);
+    assert(requests == 2 && !lv_timer_get_paused(refresh));
+    lv_obj_update_layout(page);
+    assert(lv_obj_get_width(a) > w && lv_obj_get_width(a) == lv_obj_get_width(b));
+    int line = lv_obj_get_height(a);
+    lv_obj_set_width(a, lv_obj_get_width(b) + 4);
+    lv_label_set_text(a, "New title new title new title");
+    lv_obj_update_layout(page);
+    assert(lv_obj_get_height(a) >= 2 * line);
+    lv_label_set_text(a, "A");
+    lv_obj_update_layout(page);
+    assert(lv_obj_get_height(a) == line);
+    lv_display_enable_invalidation(disp, true);
+    lv_display_remove_event_cb_with_user_data(disp, count_refresh_request, &requests);
+    lv_obj_delete(page);
+    frame(16);
+}
+
 static void slide_checks(void)
 {
     int depth = npages;
@@ -760,6 +1048,43 @@ static void list_during_slide(void)
     assert(list_taps == 1);
     lv_indev_remove_event_cb_with_user_data(touch, list_touch_event, NULL);
     page_pop(); frame(400);
+}
+
+/* The wallpaper must not move with the grid. Check both full-width scroll
+ * damage and narrower changes to a single tile, including editing. */
+static void list_photo_tiles(void)
+{
+    global_settings.sloppy_home_style = 1;
+    global_settings.sloppy_home_wallpaper = 7;
+    appearance_reload((void *)2);
+    for (int i = 0; i < 80; i++) frame(16);
+    assert(mt.grid && scroll_cache.grid == mt.grid);
+    scroll_swipes(mt.body, true);
+    scroll_check_strips(mt.body);
+    int paints = 0;
+    lv_obj_t *tile = mt.slot[0].obj;
+    lv_obj_add_event_cb(tile, scroll_painted, LV_EVENT_DRAW_MAIN, &paints);
+    lv_obj_invalidate(mt.body);
+    frame(16);
+    paints = 0;
+    lv_obj_scroll_by(mt.body, 0, -4, LV_ANIM_OFF);
+    frame(16);
+    assert(!paints);
+    scroll_check_pixels();
+    lv_obj_remove_event_cb(tile, scroll_painted);
+    mt_veil(tile, true);
+    frame(48); scroll_check_pixels();
+    mt_veil(tile, false);
+    frame(400); scroll_check_pixels();
+    mt_edit_enter(0);
+    frame(400);
+    assert(!disp->scroll_cache);
+    mt_edit_exit();
+    frame(400);
+    lv_obj_invalidate(mt.body);
+    frame(32); scroll_check_pixels();
+    assert(scroll_cache.grid == mt.grid);
+    global_settings.sloppy_home_wallpaper = 0;
 }
 
 /* A re-touch on a moving artist list should never start a press
@@ -998,26 +1323,264 @@ static void song_contacts(struct song_list_view *v)
     list_rest(body, 0);
 }
 
+/* At the same instant, the reused rows must look like freshly built ones. */
+static void song_fresh_paint(struct song_list_view *v)
+{
+    static uint16_t before[W * H];
+    test_sc_tick(NULL);
+    scroll_check_pixels();
+    memcpy(before, pixels, sizeof before);
+    for (int i = 0; i < 14; i++) v->indexes[i] = -1;
+    song_list_bind(v);
+    test_sc_tick(NULL);
+    scroll_check_pixels();
+    assert(!memcmp(before, pixels, sizeof before));
+}
+
+/* A duplicated track in a custom list must play from the copy tapped. */
+static void song_positions(void)
+{
+    int order[64];
+    for (int i = 0; i < 64; i++) order[i] = 100 - i;
+    order[7] = order[36];
+    lv_obj_t *p, *body = page_new("Songs", &p);
+    struct song_list_view *v = song_list(body, order, 64, SL_LIST_CUSTOM);
+    page_push(p); frame(500);
+    int k = 36, slot = k % 14;
+    lv_obj_t *title = v->parts[slot].title;
+    list_rest(body, 33 * SL_ROW_PITCH + lv_obj_get_y(v->host));
+    assert(v->indexes[slot] == k && v->parts[slot].title == title);
+    assert(!strcmp(lv_label_get_text(title), sl_lib.tracks[order[k]].title));
+    song_fresh_paint(v);
+    lv_area_t a;
+    lv_obj_get_coords(v->rows[slot], &a);
+    int y = (a.y1 + a.y2) / 2;
+    list_sample(y, true, 16);
+    list_sample(0, false, 32);
+    frame(500);
+    assert(started == k && queued == 64);
+    if (np_open) np_hide(0);
+    frame(400);
+    page_pop(); frame(500);
+
+    /* With enough disc headings, the scroll offset divided by the row
+     * pitch alone can exceed the entire album's track count. */
+    struct sl_album saved = sl_lib.albums[0];
+    for (int i = 0; i < 64; i++)
+    {
+        order[i] = 100 - i;
+        sl_lib.tracks[order[i]].disc = i / 2 + 1;
+    }
+    sl_lib.albums[0].tracks = order;
+    sl_lib.albums[0].n_tracks = 64;
+    album_page(0); frame(500);
+    v = pm_songs(pages[npages - 1]);
+    assert(v && v->heads);
+    list_rest(v->body, song_row_y(v, 54) + lv_obj_get_y(v->host));
+    song_fresh_paint(v);
+    k = 56; slot = k % 14;
+    assert(v->indexes[slot] == k);
+    lv_obj_get_coords(v->rows[slot], &a);
+    y = (a.y1 + a.y2) / 2;
+    list_sample(y, true, 16);
+    assert(!lv_obj_has_state(v->rows[slot], LV_STATE_PRESSED | LV_STATE_FOCUSED));
+    list_sample(0, false, 32);
+    frame(500);
+    assert(started == k && queued == 64);
+    if (np_open) np_hide(0);
+    frame(400);
+    page_pop(); frame(500);
+    sl_lib.albums[0] = saved;
+}
+
+static void album_grid_checks(void)
+{
+    struct album_grid_view *v = album_view;
+    lv_obj_t *body = v->body;
+    list_rest(body, 0);
+    frame(200);
+    lv_obj_t *cell = v->cells[0], *art = lv_obj_get_child(cell, 0);
+    lv_obj_t *first = lv_obj_get_child(art, 0);
+    assert(first);
+    lv_obj_t *img = lv_obj_check_type(first, &lv_image_class) ? first : lv_obj_get_child(art, 1);
+    assert(img && lv_obj_check_type(img, &lv_image_class));
+    int paints = 0;
+    lv_obj_add_event_cb(art, scroll_painted, LV_EVENT_DRAW_MAIN, &paints);
+    lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_invalidate(body); frame(16);
+    assert(paints);
+    lv_obj_remove_flag(img, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_style_image_opa(img, LV_OPA_50, 0);
+    paints = 0;
+    lv_obj_invalidate(body); frame(16);
+    assert(paints);
+    lv_obj_set_style_image_opa(img, LV_OPA_COVER, 0);
+    paints = 0;
+    lv_obj_invalidate(body); frame(16);
+    assert(!paints);
+    /* A loaded image should be identical with the placeholder painted
+     * too. This comparison does not depend on the row cache. */
+    static uint16_t seen[W * H];
+    memcpy(seen, pixels, sizeof seen);
+    lv_obj_remove_event_cb(art, album_underlay);
+    if (first != img) lv_obj_remove_event_cb(first, album_underlay);
+    lv_obj_invalidate(body);
+    lv_display_refr_timer(lv_display_get_refr_timer(disp));
+    assert(paints && !memcmp(seen, pixels, sizeof seen));
+    lv_obj_remove_event_cb(art, scroll_painted);
+    list_rest(body, 4096);
+    assert(!hinted_count);
+    list_sample(540, true, 16);
+    list_sample(470, true, 16);
+    lv_area_t window, next;
+    lv_obj_get_coords(body, &window);
+    assert(hinted_count == av_cols());
+    lv_obj_get_coords(hinted_covers[0], &next);
+    assert(next.y1 > window.y2 && next.y1 <= window.y2 + av_row());
+    int calls = hint_calls;
+    lv_obj_t *first_hint = hinted_covers[0];
+    list_sample(469, true, 96);
+    assert(hint_calls > calls && hinted_covers[0] == first_hint);
+    list_sample(532, true, 16);
+    assert(hinted_count == av_cols());
+    lv_obj_get_coords(hinted_covers[0], &next);
+    assert(next.y2 < window.y1 && next.y2 >= window.y1 - av_row());
+    list_sample(0, false, 120);
+    list_rest(body, 0);
+    assert(!hinted_count);
+    printf("PASS: album placeholders, loaded pixels and one-row directional read-ahead.\n");
+}
+
+/* Joining Arabic letters must not touch other scripts, and still cuts a
+ * text at a byte that is not UTF-8. */
+static void text_joining(void)
+{
+    char out[64];
+    lv_text_ap_proc("سلام", out);
+    assert(!strcmp(out, "\ufeb3\ufefc\ufee1") && lv_text_ap_calc_bytes_count("سلام") >= sizeof "\ufeb3\ufefc\ufee1");
+    const char *plain = "Crème, Жар, 東京, שלום";
+    lv_text_ap_proc(plain, out);
+    assert(!strcmp(out, plain) && lv_text_ap_calc_bytes_count(plain) == strlen(plain) + 1);
+    lv_text_ap_proc("caf\xe9 noir", out);
+    assert(!strcmp(out, "caf"));
+}
+
 static void scroll_tests(void)
 {
-    sl_direct_ok = false;
+    text_joining();
+    sl_direct_ok = true;
     sl_set_rotation(LV_DISPLAY_ROTATION_0);
     lv_indev_set_scroll_throw(touch, 6);
     sl_power_state_init(&sl_power, sl_ms());
     sl_power_apply();
     lib_state = SL_LIB_READY;
+    /* Only warm large script packs for a library that needs them. */
+    const char *saved_title = sl_lib.albums[0].title;
+    sl_mem_test_kb = 24576;
+    sl_text_step = 0;
+    assert(!xf_album_idle(++lib_epoch));
+    sl_lib.albums[0].title = "東京";
+    sl_mem_test_kb = sl_mem_floor_kb() + 512;
+    assert(!xf_album_idle(++lib_epoch));
+    assert(!xf_packs[XF_CJK].mem && !xf_packs[XF_CJK + 1].mem);
+    sl_mem_test_kb = 24576;
+    assert(xf_album_idle(++lib_epoch) && xf_packs[XF_CJK].mem);
+    assert(xf_album_idle(lib_epoch) && xf_packs[XF_CJK + 1].mem);
+    assert(!xf_album_idle(lib_epoch) && !xf_packs[XF_CJK + 2].mem);
+    sl_lib.albums[0].title = saved_title;
+    sl_mem_test_kb = 0;
+    lib_epoch++;
+    test_status = AUDIO_STATUS_PLAY;
+    test_track.title = "Blue Hours";
+    test_track.artist = "Mira Sol";
+    test_track.length = 240000;
+    strlcpy(test_track.path, TP(2), sizeof test_track.path);
     test_real_art = true;
-    test_status = 0;
     global_settings.sloppy_text_size = sl_text_step = 1;
     qp_build();
     qp_warmup(lv_timer_create(qp_warmup, 1000, NULL));
+    assert(qp_sharp_px);
+    santa_pretend = 10;
+    holiday_apply(1);
+    const char *homes[] = { "Cards", "Tiles", "List" };
+    for (int i = 0; i < 3; i++)
+    {
+        global_settings.sloppy_home_style = i;
+        appearance_reload((void *)2);
+        mini_update();
+        assert(npages == 1 && ptr.page == pages[0]);
+        scroll_measure(ptr.body, homes[i]);
+        list_contacts(ptr.body);
+        if (i == 0)
+        {
+            scroll_bounce(ptr.body);
+            devhud_show(true);
+            frame(16);
+            scroll_swipes(ptr.body, true);
+            devhud_show(false);
+        }
+        if (mt.page == pages[0])
+        {
+            /* Keep the clock live, but do not start a decorative flip. */
+            touch_at(200, 610, true);
+            touch_at(200, 586, true);
+            assert(lv_indev_get_scroll_obj(touch) == mt.body);
+            int ticks = mt.ticks;
+            mt.last_min = -1;
+            mt_tick(NULL);
+            assert(mt.ticks == ticks && mt.last_min >= 0);
+            touch_at(200, 586, false);
+            for (int j = 0; j < 60; j++) frame(16);
+            assert(!lv_indev_get_scroll_obj(touch));
+            ticks = mt.ticks;
+            mt_tick(NULL);
+            assert(mt.ticks == ticks + 1);
+        }
+    }
     holiday_apply(0);
-    global_settings.sloppy_home_wallpaper = 0;
+    list_photo_tiles();
+    /* Thin diagonal icon strokes near the bottom of Cards. */
+    global_settings.sloppy_home_style = 0;
+    global_settings.sloppy_text_size = sl_text_step = 0;
+    appearance_reload((void *)2);
+    for (int i = 0; i < 60; i++) frame(16);
+    lv_obj_scroll_to_y(ptr.body, 1100, LV_ANIM_OFF);
+    frame(16);
+    scroll_check_strips(ptr.body);
+    /* The panel takes back the sharp copy. No list may write into it. */
+    qp_glass_capture();
+    assert(qp_glass_ok && !disp->scroll_cache && !memcmp(qp_sharp_px, pixels, sizeof pixels));
+    qp_drag_to(360);
+    frame(16);
+    assert(!disp->scroll_cache && !memcmp(qp_sharp_px + 400*W, pixels + 400*W, 400*W*2));
+    qp_close_to(-440);
+    frame(500);
+    qp_glass_at -= 1100;
+    global_settings.sloppy_home_wallpaper = 2;
+    global_settings.sloppy_text_size = sl_text_step = 1;
     appearance_reload((void *)2);
     frame(700);
-    list_contacts(ptr.body);
+    assert(!disp->scroll_cache);       /* wallpaper stays fixed while cards move */
+    songs_page();
+    lv_obj_t *songs = lv_obj_get_child(pages[npages-1], 1);
+    scroll_measure(songs, "Songs");
+    scroll_rail(songs);
+    /* A row can change without scrolling. Its old pixels must not return. */
+    lv_obj_t *title = find_label(songs, "After the Rain");
+    assert(title);
+    lv_label_set_text(title, "New title");
+    frame(16);
+    scroll_check_pixels();
+    lv_obj_scroll_by(songs, 0, -1, LV_ANIM_OFF);
+    frame(16);
+    scroll_check_pixels();
+    page_pop(); frame(500);
+    sl_files_page("/Huge", 0);
+    scroll_measure(lv_obj_get_child(pages[npages-1], 1), "Files");
+    page_pop(); frame(500);
     c_scale_lib();
     list_during_slide();
+    page_layout_checks();
     slide_checks();
     songs_page(); frame(500);
     song_contacts(pm_songs(pages[npages - 1]));
@@ -1030,13 +1593,15 @@ static void scroll_tests(void)
     list_full_rate(top_body());
     page_pop(); frame(500);
     albums_page(); frame(500);
+    album_grid_checks();
+    scroll_measure(album_view->body, "Albums");
     list_contacts(album_view->body);
     list_glides(album_view->body, "Albums");
     list_continuation(album_view->body);
     list_latency(album_view->body);
     page_pop(); frame(500);
     artists_page();
-    frame(500);
+    scroll_measure(artists_view->body, "Artists");
     artist_contacts(artists_view);
     list_contacts(artists_view->body);
     list_glides(artists_view->body, "Album artists");
@@ -1050,5 +1615,40 @@ static void scroll_tests(void)
     list_continuation(tartists_view->body);
     list_latency(tartists_view->body);
     page_pop(); frame(500);
-    puts("PASS: contact timing, re-touch, flicks, reversals, Back, row focus and track changes.");
+    song_positions();
+    c_scale_done();
+    printf("PASS: track re-touch, hold, menu, sideways swipes and duplicate playlist positions.\n");
+    printf("PASS: Artists and Album artists track a re-touch without highlighting, tap and hold still work.\n");
+    printf("PASS: follow-up flicks, lift noise, reversals, early moves, slides and photo Tiles.\n");
+    system_page();
+    scroll_measure(lv_obj_get_child(pages[npages-1], 1), "Settings");
+    scroll_backgrounds(lv_obj_get_child(pages[npages-1], 1));
+    scroll_catch_bounce(lv_obj_get_child(pages[npages-1], 1));
+    sl_set_rotation(LV_DISPLAY_ROTATION_90);
+    assert(!disp->scroll_cache && !sl_direct);
+    sl_set_rotation(LV_DISPLAY_ROTATION_0);
+    frame(500);
+    assert(disp->scroll_cache);
+    /* Dots and descenders can extend past the nominal line box. */
+    global_settings.sloppy_language = 5;
+    global_settings.sloppy_text_size = sl_text_step = 3;
+    appearance_reload((void *)1);
+    for (int i = 0; i < 60; i++) frame(16);
+    scroll_check_strips(lv_obj_get_child(pages[npages-1], 1));
+    sl_mem_release("scroll test", false);
+    assert(!qp_sharp_px && !disp->scroll_cache);
+    scroll_swipes(lv_obj_get_child(pages[npages-1], 1), true);
+    /* At 8 MiB free over Bluetooth, re-arm on wake, without having
+     * to open Control Center. Below the playback floor, stay live. */
+    sl_test_out_bt = true;
+    sl_mem_test_kb = 8192;
+    sl_power_wake_pending = true;
+    sl_power_finish_wake();
+    assert(qp_sharp_px && !qp_glass_px && disp->scroll_cache);
+    sl_mem_test_kb = sl_mem_floor_kb() + 500;
+    assert(!qp_buffers("scroll test") && !disp->scroll_cache);
+    scroll_cache_reserve(sl_mem_test_kb);
+    scroll_cache_reserve(-100);
+    assert(!qp_sharp_px);
+    printf("PASS: tracking, pixel reuse, overscroll, overlays, rotation, timing and low-memory wake.\n");
 }

@@ -12,6 +12,7 @@
 #include "lv_draw_vector_private.h"
 #include "lv_draw_rect_private.h"
 #include "../core/lv_obj.h"
+#include "../core/lv_obj_draw_private.h"
 #include "../misc/lv_math.h"
 #include "../core/lv_obj_event.h"
 #include "../misc/lv_bidi_private.h"
@@ -153,9 +154,12 @@ void lv_draw_label_iterate_characters(lv_draw_unit_t * draw_unit, const lv_draw_
     const lv_font_t * font = dsc->font;
     int32_t w;
 
-    lv_area_t clipped_area;
-    bool clip_ok = lv_area_intersect(&clipped_area, coords, draw_unit->clip_area);
-    if(!clip_ok) return;
+    /* A strip can meet only the overhang of an accent or a descender
+     * (especially from a fallback font). Cull by ink, not the line box. */
+    int32_t ext = dsc->base.obj ? lv_obj_get_ext_draw_size(dsc->base.obj) : 0;
+    lv_area_t ink = *coords;
+    lv_area_increase(&ink, ext, ext);
+    if(!lv_area_is_on(&ink, draw_unit->clip_area)) return;
 
     lv_text_align_t align = dsc->align;
     lv_base_dir_t base_dir = dsc->bidi_dir;
@@ -210,7 +214,7 @@ void lv_draw_label_iterate_characters(lv_draw_unit_t * draw_unit, const lv_draw_
                                                            dsc->flag);
 
     /*Go the first visible line*/
-    while(pos.y + line_height_font < draw_unit->clip_area->y1) {
+    while(pos.y + line_height_font + ext < draw_unit->clip_area->y1) {
         /*Go to next line*/
         line_start = line_end;
         line_end += lv_text_get_next_line(&dsc->text[line_start], font, dsc->letter_space, w, NULL, dsc->flag);
@@ -366,7 +370,7 @@ void lv_draw_label_iterate_characters(lv_draw_unit_t * draw_unit, const lv_draw_
         /*Go the next line position*/
         pos.y += line_height;
 
-        if(pos.y > draw_unit->clip_area->y2) break;
+        if(pos.y - ext > draw_unit->clip_area->y2) break;
     }
 
     if(draw_letter_dsc._draw_buf) lv_draw_buf_destroy(draw_letter_dsc._draw_buf);

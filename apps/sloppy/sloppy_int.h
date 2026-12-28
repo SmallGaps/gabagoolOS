@@ -239,6 +239,10 @@ void sl_art_apply(lv_obj_t *cover_box, int album, int size);
 bool sl_art_apply_scaled(lv_obj_t *cover_box, int album, int size);   /* false: no thumbnail yet */
 /* the same, read and scaled on a thread of its own: true when it is coming (the box gets it on a later UI pass) */
 bool sl_art_apply_scaled_async(lv_obj_t *cover_box, int album, int size);
+/* Written and consumed only on the UI thread. */
+void sl_art_trim_previews(void);
+void sl_art_preload_tile(lv_obj_t *back);
+void sl_art_next_row(lv_obj_t *const *covers, int count);
 void sl_art_prefer(int album);   /* make this album's art next (Cover Flow's neighbours) */
 const char *sl_art_src(int album, int size);   /* "R:<path>" of a made thumbnail, or NULL */
 bool sl_art_load_square(int album, int size, uint16_t *dst); /* cached art for Now Playing */

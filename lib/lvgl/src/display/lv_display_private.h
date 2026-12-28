@@ -97,6 +97,8 @@ struct lv_display_t {
 
     lv_color_format_t   color_format;
 
+    /* Optional backing for the children of a scrolling viewport. */
+    struct lv_scroll_cache_t * scroll_cache;
     /** Invalidated (marked to redraw) areas*/
     lv_area_t inv_areas[LV_INV_BUF_SIZE];
     uint8_t inv_area_joined[LV_INV_BUF_SIZE];

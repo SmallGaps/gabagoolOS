@@ -157,7 +157,7 @@ void lv_draw_sw_transform(lv_draw_unit_t * draw_unit, const lv_area_t * dest_are
     bool aa = (bool) draw_dsc->antialias;
     bool is_rotated = draw_dsc->rotation;
 
-    int32_t xs_ups = 0, ys_ups = 0, ys_ups_start = 0, ys_step_256_original = 0;
+    int32_t xs_ups = 0, ys_ups = 0, y_max = 0;
     int32_t xs_step_256 = 0, ys_step_256 = 0;
 
     /*When some of the color formats are disabled, these variables could be unused, avoid warning here*/
@@ -181,7 +181,7 @@ void lv_draw_sw_transform(lv_draw_unit_t * draw_unit, const lv_area_t * dest_are
         int32_t xs1_ups, ys1_ups, xs2_ups, ys2_ups;
 
         int32_t x_max = (((src_w - 1 - draw_dsc->pivot.x) * draw_dsc->scale_x) >> 8) + draw_dsc->pivot.x;
-        int32_t y_max = (((src_h - 1 - draw_dsc->pivot.y) * draw_dsc->scale_y) >> 8) + draw_dsc->pivot.y;
+        y_max = (((src_h - 1 - draw_dsc->pivot.y) * draw_dsc->scale_y) >> 8) + draw_dsc->pivot.y;
 
         lv_area_t dest_area_limited;
         dest_area_limited.x1 = dest_area->x1 > x_max ? x_max : dest_area->x1;
@@ -193,24 +193,21 @@ void lv_draw_sw_transform(lv_draw_unit_t * draw_unit, const lv_area_t * dest_are
         transform_point_upscaled(&tr_dsc, dest_area_limited.x2, dest_area_limited.y2, &xs2_ups, &ys2_ups);
 
         int32_t xs_diff = xs2_ups - xs1_ups;
-        int32_t ys_diff = ys2_ups - ys1_ups;
         xs_step_256 = 0;
-        ys_step_256_original = 0;
         if(dest_w > 1) {
             xs_step_256 = (256 * xs_diff) / (dest_w - 1);
         }
-        if(dest_h > 1) {
-            ys_step_256_original = (256 * ys_diff) / (dest_h - 1);
-        }
-
         xs_ups = xs1_ups + 0x80;
-        ys_ups_start = ys1_ups + 0x80;
     }
 
     int32_t y;
     for(y = 0; y < dest_h; y++) {
         if(is_rotated == false) {
-            ys_ups = ys_ups_start + ((ys_step_256_original * y) >> 8);
+            /* A clipped strip must sample the same rows as the complete
+             * image. Endpoint interpolation rounded differently with every
+             * clip height, making the edges of scaled icons shimmer. */
+            int32_t rel = LV_MIN(dest_area->y1 + y, y_max) - tr_dsc.pivot.y;
+            ys_ups = tr_dsc.pivot_y_256 + rel * 65536 / tr_dsc.scale_y + 0x80;
             ys_step_256 = 0;
         }
         else {

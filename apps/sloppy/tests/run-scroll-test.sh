@@ -31,6 +31,10 @@ TEST_SRC += $(addprefix $(FIRMDIR)/common/,inflate.c adler32.c crc32.c)
 ui-test: $(call c2obj,$(TEST_SRC)) $(LVGLLIB)
 	@# The harness calls __sanitizer_print_stack_trace even in an optimized build.
 	@$(CC) -Wl,-dead_strip -fsanitize=$(or $(SANITIZERS),undefined) -o $@ $^
+thumb-test: $(call c2obj,$(UI)/tests/art_scaled_test.c)
+	@$(CC) -Wl,-dead_strip -fsanitize=$(or $(SANITIZERS),undefined) -o $@ $^
 MAKE
-make -s -f Makefile -f scroll.make -j"${JOBS:-8}" NODEPS=1 ui-test >build.log 2>&1 || { tail -50 build.log; exit 1; }
+make -s -f Makefile -f scroll.make -j"${JOBS:-8}" NODEPS=1 ui-test thumb-test >build.log 2>&1 || { tail -50 build.log; exit 1; }
+mkdir -p thumb-card/.rockbox
+./thumb-test "$work/thumb-card"
 SLOPPY_SCROLL_TEST=1 ./ui-test

@@ -1,14 +1,5 @@
-/* The live tiles' covers, made beside the UI loop (sl_art_apply_scaled_async
- * in sloppy_art.c), with the real reader thread against a real folder:
- * - a cover read and scaled on the thread lands in its box at the next poll,
- *   the size asked for, its pixels the thumbnail's;
- * - a box deleted before its cover comes gets nothing, and the picture is
- *   freed (run under AddressSanitizer to see no leak);
- * - with every job slot held, the next cover is made at once, as before;
- * - a thumbnail that cannot be read fills no box and frees its slot;
- * - USB mode (sc_settle) waits for a read under way, and no longer.
- * Build and run with run-art-scaled-test.sh (the sim include flags, no other
- * sources: it includes sloppy_art.c itself). */
+/* Real asynchronous thumbnail reads. Two blocked FIFOs must not turn
+ * the next request into file I/O on the UI thread. */
 #include "sloppy_art.c"
 const char *volatile sl_at_where;   /* the hang watchdog's breadcrumb, in sloppy.c */
 #include <sys/time.h>
@@ -60,24 +51,38 @@ void semaphore_release(struct semaphore *s) { (void)s; }
 void yield(void) {}
 
 /* ---- just enough LVGL: boxes, images, delete events and the poll timer */
-static char boxes[16], imgs[16];          /* their addresses are the objects */
+static char boxes[16], imgs[32];          /* their addresses are the objects */
 static int n_imgs;
-static struct { lv_obj_t *parent; const lv_image_dsc_t *src; } img_of[16];
+static struct { lv_obj_t *parent; const lv_image_dsc_t *src; } img_of[32];
 static struct { lv_obj_t *o; lv_event_cb_t cb; void *user; } evs[64];
 static int n_evs;
 static lv_timer_cb_t poll_cb;
 static void *cur_user;
+static lv_obj_t *cur_obj;
+static bool paused;
+static lv_obj_t *hidden;
+static uint32_t tick, period;
+uint32_t lv_tick_get(void) { return tick; }
+void lv_timer_set_period(lv_timer_t *t, uint32_t ms) { (void)t; period = ms; }
+static int badge_index = -1, badges;
+void lv_timer_pause(lv_timer_t *t) { (void)t; paused = true; }
+void lv_timer_resume(lv_timer_t *t) { (void)t; paused = false; }
+bool lv_obj_is_visible(const lv_obj_t *o) { return o != hidden; }
+int32_t lv_obj_get_index(const lv_obj_t *o) { (void)o; return 0; }
+uint32_t lv_obj_get_child_count(const lv_obj_t *o) { (void)o; return badges + 1; }
+void lv_obj_move_to_index(lv_obj_t *o, int32_t i) { (void)o; badge_index = i; }
 #define BOX(i) ((lv_obj_t *)&boxes[i])
-void *lv_event_get_target(lv_event_t *e) { (void)e; return NULL; }
+lv_obj_t *lv_obj_get_parent(const lv_obj_t *o) { return o == BOX(14) ? BOX(15) : NULL; }
+void *lv_event_get_target(lv_event_t *e) { (void)e; return cur_obj; }
 void *lv_event_get_user_data(lv_event_t *e) { (void)e; return cur_user; }
 void lv_fs_drv_init(lv_fs_drv_t *d) { memset(d, 0, sizeof *d); }
 void lv_fs_drv_register(lv_fs_drv_t *d) { (void)d; }
 void lv_image_cache_drop(const void *s) { (void)s; }
-lv_obj_t *lv_image_create(lv_obj_t *p) { assert(n_imgs < 16); img_of[n_imgs].parent = p; return (lv_obj_t *)&imgs[n_imgs++]; }
+lv_obj_t *lv_image_create(lv_obj_t *p) { assert(n_imgs < 32); img_of[n_imgs].parent = p; return (lv_obj_t *)&imgs[n_imgs++]; }
 void lv_image_set_src(lv_obj_t *o, const void *s) { img_of[(char *)o - imgs].src = s; }
 lv_event_dsc_t *lv_obj_add_event_cb(lv_obj_t *o, lv_event_cb_t c, lv_event_code_t f, void *u)
 { (void)f; assert(n_evs < 64); evs[n_evs].o = o; evs[n_evs].cb = c; evs[n_evs].user = u; n_evs++; return NULL; }
-bool lv_obj_remove_event_cb(lv_obj_t *o, lv_event_cb_t c) { (void)o; (void)c; return true; }
+bool lv_obj_remove_event_cb(lv_obj_t *o, lv_event_cb_t c) { return lv_obj_remove_event_cb_with_user_data(o,c,NULL)>0; }
 uint32_t lv_obj_remove_event_cb_with_user_data(lv_obj_t *o, lv_event_cb_t c, void *u)
 {
     uint32_t n = 0;
@@ -95,10 +100,16 @@ lv_timer_t *lv_timer_create(lv_timer_cb_t cb, uint32_t period, void *u) { (void)
 static void delete_obj(lv_obj_t *o)
 {
     for (int i = 0; i < n_evs; i++)
-        if (evs[i].o == o) { cur_user = evs[i].user; evs[i].cb(NULL); evs[i] = evs[--n_evs]; i--; }
+        if (evs[i].o == o) { cur_obj = o; cur_user = evs[i].user; evs[i].cb(NULL); evs[i] = evs[--n_evs]; i--; }
 }
 static int images_in(lv_obj_t *box) { int n = 0; for (int i = 0; i < n_imgs; i++) n += img_of[i].parent == box; return n; }
 static int watching(lv_obj_t *o) { int n = 0; for (int i = 0; i < n_evs; i++) n += evs[i].o == o; return n; }
+
+void lv_obj_delete(lv_obj_t *o)
+{
+    delete_obj(o);
+    img_of[(char *)o-imgs].parent = NULL;
+}
 
 /* ---- the card: album 0's 58-pixel thumbnail is a FIFO (a read that waits
  * until the test lets it), album 1's a real file of one colour */
@@ -153,56 +164,185 @@ int main(int argc, char **argv)
     unlink(real0); assert(!mkfifo(real0, 0666));
     put_thumb(real1, SL_ART_ROW, 0x1234);
 
-    /* 1: made on the thread, in its box at the next poll */
     assert(sl_art_apply_scaled_async(BOX(0), 1, SL_ART_ROW));
-    assert(images_in(BOX(0)) == 0 && watching(BOX(0)) == 1);   /* not yet: the thread has it */
-    poll_when_done();
-    assert(images_in(BOX(0)) == 1 && watching(BOX(0)) == 0);
-    const lv_image_dsc_t *d = img_of[n_imgs - 1].src;
-    assert(d && d->header.w == SL_ART_ROW && d->header.h == SL_ART_ROW && d->data_size == SL_ART_ROW * SL_ART_ROW * 2);
-    for (int i = 0; i < SL_ART_ROW * SL_ART_ROW; i++) assert(((const uint16_t *)d->data)[i] == 0x1234);
-    assert(sl_art_scaled_jobs_made == 1 && jobs_in(SC_FREE) == SC_JOBS);
-    delete_obj((lv_obj_t *)&imgs[n_imgs - 1]);                  /* the tile goes: scaled_deleted frees it */
-    printf("PASS: a live tile's cover is read and scaled on a thread and lands in its box at the next poll\n");
-
-    /* 2: the box goes first: nothing lands, the picture is freed */
     assert(sl_art_apply_scaled_async(BOX(1), 1, SL_ART_ROW));
-    delete_obj(BOX(1));
-    poll_when_done();
-    assert(images_in(BOX(1)) == 0 && sl_art_scaled_jobs_made == 1 && jobs_in(SC_FREE) == SC_JOBS);
-    printf("PASS: a box deleted before its cover comes gets nothing, and the picture is freed\n");
-
-    /* 3: every slot held by a read that waits; the next is made at once */
-    for (int i = 0; i < SC_JOBS; i++) assert(sl_art_apply_scaled_async(BOX(2 + i), 0, SL_ART_ROW));
-    usleep(50000);
-    assert(jobs_in(SC_WORKING) == SC_JOBS && __atomic_load_n(&sc_working, __ATOMIC_ACQUIRE) == SC_JOBS);
-    int before = n_imgs;
-    assert(sl_art_apply_scaled_async(BOX(8), 1, SL_ART_ROW));
-    assert(n_imgs == before + 1 && images_in(BOX(8)) == 1 && watching(BOX(8)) == 0);   /* here, now */
-    delete_obj((lv_obj_t *)&imgs[n_imgs - 1]);
-    printf("PASS: with every slot busy, the next cover is made at once as before\n");
-
-    /* 4: USB mode waits for the reads under way (here 300 ms), and 5: those
-     * reads get nothing, so their boxes stay empty and the slots come free */
-    pthread_t th;
-    assert(!pthread_create(&th, NULL, let_fifo_go, (void *)(intptr_t)300));
-    long t0 = now_ms();
-    sc_settle();
-    long waited = now_ms() - t0;
-    pthread_join(th, NULL);
-    printf("USB mode waited %ld ms for %d reads\n", waited, SC_JOBS);
-    assert(waited >= 250 && waited < 2000 && __atomic_load_n(&sc_working, __ATOMIC_ACQUIRE) == 0);
-    assert(jobs_in(SC_FAILED) == SC_JOBS);
+    assert(!images_in(BOX(0)) && watching(BOX(0)) == 1 && poll_cb);
     poll_cb(NULL);
-    for (int i = 0; i < SC_JOBS; i++) assert(images_in(BOX(2 + i)) == 0 && watching(BOX(2 + i)) == 0);
-    assert(jobs_in(SC_FREE) == SC_JOBS && sl_art_scaled_jobs_made == 1);
-    t0 = now_ms(); sc_settle(); assert(now_ms() - t0 < 50);   /* nothing under way: no wait */
-    printf("PASS: USB mode waits for a cover read under way; an unreadable thumbnail fills no box and frees its slot\n");
+    assert(jobs_in(SC_FREE) == SC_JOBS - 1); /* one shared read */
+    badges = 2; /* a badge was added after the request and before the image */
+    poll_when_done();
+    badges = 0;
+    assert(n_imgs == 2 && img_of[0].src == img_of[1].src && badge_index == 1);
+    assert(!n_watches && paused && jobs_in(SC_FREE) == SC_JOBS);
+    assert(sl_art_apply_scaled_async(BOX(2), 1, SL_ART_ROW));
+    assert(n_imgs == 3 && !n_watches && img_of[2].src == img_of[0].src);
+    delete_obj((lv_obj_t *)&imgs[0]);
+    delete_obj((lv_obj_t *)&imgs[1]);
+    const lv_image_dsc_t *d = img_of[2].src;
+    assert(d->header.w == SL_ART_ROW && d->data_size == SL_ART_ROW * SL_ART_ROW * 2);
+    for (int i=0; i<SL_ART_ROW*SL_ART_ROW; ++i) assert(((const uint16_t *)d->data)[i] == 0x1234);
+    delete_obj((lv_obj_t *)&imgs[2]);
+    assert(sc_live && !sc_boxes && sc_idle == sc_bytes);
+    assert(sl_art_apply_scaled_async(BOX(12), 1, SL_ART_ROW));
+    assert(images_in(BOX(12)) == 1 && img_of[n_imgs - 1].src == d && !sc_idle && !n_watches);
+    /* The note (child 0) is deleted on a cache hit. After the trim,
+     * the cover must go back to 0 below a badge, not its original 1. */
+    hidden=BOX(12); badges=1;
+    sl_art_trim_previews(); poll_cb(NULL);
+    assert(!sc_boxes && !sc_live && !sc_bytes);
+    hidden=NULL; badge_index=-1;
+    poll_cb(NULL); poll_when_done();
+    assert(badge_index==0 && images_in(BOX(12))==1);
+    badges=0; delete_obj((lv_obj_t *)&imgs[n_imgs-1]);
+    sl_art_trim_previews();
+    assert(!sc_live && !sc_bytes);
+    printf("PASS: three rows share one read, under badges, until the last is deleted\n");
 
-    /* 6: a missing album or a silly size: refused, no thread */
-    assert(!sl_art_apply_scaled_async(BOX(9), 2, SL_ART_ROW) && !sl_art_apply_scaled_async(BOX(9), 1, 0)
-           && !sl_art_apply_scaled_async(BOX(9), -1, SL_ART_ROW) && jobs_in(SC_FREE) == SC_JOBS && watching(BOX(9)) == 0);
-    unlink(real0);
-    printf("PASS: live-tile covers off the UI loop: all cases\n");
+    /* Recycle the row while its original request is still in flight. */
+    assert(sl_art_apply_scaled_async(BOX(3), 1, SL_ART_ROW));
+    poll_cb(NULL); delete_obj(BOX(3)); poll_when_done();
+    assert(!images_in(BOX(3)) && !n_watches && !sc_live);
+    assert(sl_art_apply_scaled_async(BOX(3), 1, SL_ART_ROW));
+    delete_obj(BOX(3)); poll_cb(NULL);
+    assert(jobs_in(SC_FREE) == SC_JOBS && paused);
+    printf("PASS: no late images or work left behind for deleted boxes\n");
+
+    /* Start two sizes of the same source. Both readers stop inside open. */
+    for (int i=0; i<SC_JOBS; i++) assert(sl_art_apply_scaled_async(BOX(4+i), 0, SL_ART_ROW-i));
+    poll_cb(NULL);
+    usleep(50000);
+    assert(jobs_in(SC_WORKING) == SC_JOBS && __atomic_load_n(&sc_working,__ATOMIC_ACQUIRE) == SC_JOBS);
+    long t0 = now_ms();
+    assert(sl_art_apply_scaled_async(BOX(8), 1, SL_ART_ROW));
+    for (int k=0; k<100; k++)
+    {
+        assert(sl_art_apply_scaled_async(BOX(9), 0, SL_ART_ROW));
+        delete_obj(BOX(9));
+        poll_cb(NULL);
+    }
+    long took = now_ms()-t0;
+    assert(took < 100 && !images_in(BOX(8)) && watching(BOX(8)) == 1);
+    printf("PASS: 100 row replacements took %ld ms while all readers were blocked\n",took);
+    /* Keep approaching the same row for longer than a single hint. */
+    hidden=BOX(8);
+    sl_art_next_row(&hidden,1);
+    tick+=96;
+    poll_cb(NULL);
+    sl_art_next_row(&hidden,1);
+    tick+=96;
+    assert(!images_in(hidden) && jobs_in(SC_WORKING)==SC_JOBS);
+    pthread_t th;
+    assert(!pthread_create(&th,NULL,let_fifo_go,(void *)(intptr_t)300));
+    t0 = now_ms(); sc_settle();
+    long waited = now_ms()-t0;
+    pthread_join(th,NULL);
+    assert(waited >= 250 && waited < 2000 && !__atomic_load_n(&sc_working,__ATOMIC_ACQUIRE));
+    poll_when_done(); poll_when_done();
+    assert(images_in(BOX(8)) == 1 && !watching(BOX(8)) && period >= 100);
+    hidden=NULL;
+    delete_obj((lv_obj_t *)&imgs[n_imgs-1]);
+    sl_art_trim_previews();
+    assert(!sc_live && n_watches == SC_JOBS);
+    printf("PASS: USB waited %ld ms. Queued work resumed without a synchronous fallback\n",waited);
+
+    /* No blocking retry on a missing file. Wake the boxes when art arrives. */
+    unlink(real0); put_thumb(real0,SL_ART_ROW,0x3210);
+    sc_available(0); assert(!paused); poll_cb(NULL); poll_when_done();
+    assert(!n_watches && paused);
+    for(int i=0; i<SC_JOBS; i++) assert(images_in(BOX(4+i)) == 1);
+    for(int i=n_imgs-SC_JOBS; i<n_imgs; i++) delete_obj((lv_obj_t *)&imgs[i]);
+    sl_art_trim_previews();
+    assert(!sc_live);
+    printf("PASS: missing images arrive after generation and rescaling\n");
+
+    /* A transient refusal must not turn into a permanent miss. */
+    art_mem_test_kb=5000;
+    assert(sl_art_apply_scaled_async(BOX(11),1,SL_ART_ROW));
+    poll_cb(NULL); poll_when_done();
+    assert(n_watches == 1 && watches[0].retry_at && !images_in(BOX(11)) && !paused && period >= 100);
+    art_mem_test_kb=0;
+    tick+=SC_RETRY_MS+1; poll_cb(NULL); poll_when_done();
+    assert(images_in(BOX(11)) == 1 && !n_watches);
+    hidden=BOX(11);
+    sl_art_trim_previews(); poll_cb(NULL);
+    assert(!sc_boxes && !sc_live && !sc_bytes && watching(BOX(11)) && period >= 100);
+    hidden=NULL;
+    poll_cb(NULL); poll_when_done();
+    assert(images_in(BOX(11)) == 1 && !n_watches);
+    delete_obj((lv_obj_t *)&imgs[n_imgs-1]);
+    sl_art_trim_previews();
+    printf("PASS: a visible row recovers after memory pressure and a hidden row releases its pixels\n");
+
+    unlink(real1);
+    assert(sl_art_apply_scaled_async(BOX(13),1,SL_ART_ROW));
+    poll_cb(NULL); poll_when_done();
+    assert(paused && watching(BOX(13)) && watches[0].preview == SC_MISSING);
+    put_thumb(real1, SL_ART_ROW, 0x4567);
+    sc_available(1); poll_cb(NULL); poll_when_done();
+    assert(images_in(BOX(13))==1);
+    delete_obj((lv_obj_t *)&imgs[n_imgs-1]); sl_art_trim_previews();
+    printf("PASS: a genuine miss sleeps until a thumbnail appears\n");
+
+    hidden=BOX(14);
+    assert(sl_art_apply_scaled_async(hidden,1,SL_ART_ROW));
+    poll_cb(NULL);
+    assert(!sc_boxes && !images_in(hidden) && jobs_in(SC_FREE)==SC_JOBS);
+    sl_art_preload_tile(BOX(15));
+    poll_cb(NULL); poll_when_done();
+    assert(images_in(hidden)==1);
+    hidden=NULL; lv_obj_delete((lv_obj_t *)&imgs[n_imgs-1]); sl_art_trim_previews();
+    printf("PASS: the next live tile reads before it turns, other hidden boxes wait\n");
+
+    /* A row approaching the viewport can use a spare reader. Reversing
+     * before the next poll cancels it. The visible request wins slot 0. */
+    hidden=BOX(6);
+    assert(sl_art_apply_scaled_async(hidden,1,SL_ART_ROW));
+    sl_art_next_row(&hidden,1);
+    sl_art_next_row(NULL,0);
+    poll_cb(NULL);
+    assert(jobs_in(SC_FREE)==SC_JOBS && !images_in(hidden));
+    sl_art_next_row(&hidden,1);
+    tick+=150;
+    poll_cb(NULL);
+    assert(jobs_in(SC_FREE)==SC_JOBS && !images_in(hidden));
+    assert(sl_art_apply_scaled_async(BOX(7),0,SL_ART_ROW));
+    sl_art_next_row(&hidden,1);
+    poll_cb(NULL);
+    assert(sc_jobs[0].album==0 && sc_jobs[1].album==1);
+    poll_when_done();
+    assert(images_in(hidden)==1 && images_in(BOX(7))==1 && !n_watches);
+    hidden=NULL;
+    for(int i=n_imgs-2;i<n_imgs;i++) delete_obj((lv_obj_t *)&imgs[i]);
+    sl_art_trim_previews();
+    printf("PASS: album look-ahead expires, reverses and gives visible requests priority\n");
+
+    /* Declining a speculative read should not cost the now-visible
+     * cover a full 1.5 s retry. */
+    hidden=BOX(3);
+    art_mem_test_kb=5000;
+    assert(sl_art_apply_scaled_async(hidden,1,SL_ART_ROW));
+    sl_art_next_row(&hidden,1);
+    poll_cb(NULL); poll_when_done();
+    assert(!images_in(hidden) && !sc_trim && sc_ahead_retry && !watches[0].retry_at);
+    art_mem_test_kb=0;
+    hidden=NULL;
+    poll_cb(NULL); poll_when_done();
+    assert(images_in(BOX(3))==1 && !n_watches);
+    delete_obj((lv_obj_t *)&imgs[n_imgs-1]); sl_art_trim_previews();
+    printf("PASS: low memory pauses read-ahead without delaying the visible cover\n");
+
+
+    /* A library change can reuse the same album index and box. */
+    assert(sl_art_apply_scaled_async(BOX(10),1,SL_ART_ROW));
+    poll_cb(NULL);
+    sl_art_reset();
+    assert(!n_watches && !watching(BOX(10)));
+    poll_when_done();
+    assert(!sc_live && !images_in(BOX(10)));
+    assert(!sl_art_apply_scaled_async(BOX(11),2,SL_ART_ROW));
+    assert(!sl_art_apply_scaled_async(BOX(11),1,0));
+    assert(!sl_art_apply_scaled_async(BOX(11),-1,SL_ART_ROW));
+    assert(jobs_in(SC_FREE)==SC_JOBS && !n_evs);
+    printf("PASS: stale results discarded after library reset\n");
     return 0;
 }

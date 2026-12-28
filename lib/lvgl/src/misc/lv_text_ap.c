@@ -39,6 +39,7 @@ typedef struct {
 static uint32_t lv_ap_get_char_index(uint16_t c);
 static uint32_t lv_text_lam_alef(uint32_t ch_curr, uint32_t ch_next);
 static bool lv_text_is_arabic_vowel(uint16_t c);
+static bool lv_text_has_no_ap(const char * txt);
 
 /**********************
  *  STATIC VARIABLES
@@ -108,6 +109,8 @@ const ap_chars_map_t ap_chars_map[] = {
 **********************/
 uint32_t lv_text_ap_calc_bytes_count(const char * txt)
 {
+    if(lv_text_has_no_ap(txt)) return lv_strlen(txt) + 1;
+
     uint32_t txt_length = 0;
     uint32_t chars_cnt = 0;
     uint32_t current_ap_idx = 0;
@@ -142,6 +145,11 @@ uint32_t lv_text_ap_calc_bytes_count(const char * txt)
 
 void lv_text_ap_proc(const char * txt, char * txt_out)
 {
+    if(lv_text_has_no_ap(txt)) {
+        if(txt_out != txt) lv_strcpy(txt_out, txt);
+        return;
+    }
+
     uint32_t txt_length = 0;
     uint32_t index_current, idx_next, idx_previous, i, j;
     uint32_t * ch_enc;
@@ -296,6 +304,22 @@ static uint32_t lv_text_lam_alef(uint32_t ch_curr, uint32_t ch_next)
 static bool lv_text_is_arabic_vowel(uint16_t c)
 {
     return (c >= 0x064B) && (c <= 0x0652);
+}
+
+/* The table only holds U+0622 and up, and every letter of every label was
+ * looked up in it. ASCII, Latin, Greek, Cyrillic, Hebrew and CJK pass
+ * through unchanged. Anything else, and text that is not valid UTF-8,
+ * still takes the long way. */
+static bool lv_text_has_no_ap(const char * txt)
+{
+    const uint8_t * s = (const uint8_t *)txt;
+    while(*s) {
+        if(*s < 0x80) s++;
+        else if(*s >= 0xC2 && *s < 0xD8 && (s[1] & 0xC0) == 0x80) s += 2;
+        else if(*s > 0xE0 && *s < 0xEF && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80) s += 3;
+        else return false;
+    }
+    return true;
 }
 
 #endif

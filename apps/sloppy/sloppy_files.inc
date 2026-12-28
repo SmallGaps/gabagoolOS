@@ -592,6 +592,7 @@ static struct fm_view *fm_open(const char *path, bool dest)
     lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN);
     sl_scroll_indicator(body);
     lv_obj_add_event_cb(body, fm_scroll_cb, LV_EVENT_SCROLL, v);
+    scroll_cache_attach(body);
     lv_obj_add_event_cb(p, fm_page_deleted, LV_EVENT_DELETE, v);
     for (int i = 0; i < MAX_PAGES; i++) if (!fm_views[i]) { fm_views[i] = v; break; }
     if (dest)

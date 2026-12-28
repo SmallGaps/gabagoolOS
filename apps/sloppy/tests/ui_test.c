@@ -756,7 +756,9 @@ static void render(lv_display_t *d, const lv_area_t *area, uint8_t *map) {
     flushed_px+=(long)lv_area_get_width(area)*lv_area_get_height(area);
     sl_flushed_px+=(unsigned long)lv_area_get_width(area)*lv_area_get_height(area);   /* as flush_cb counts */
     const uint8_t *buf=sl_flush_portrait(d,&rotated,map);
-    for (int y=a->y1; y<=a->y2; y++)
+    /* In direct mode map is the base of pixels, even for a small rectangle. */
+    if (sl_direct) assert(map==(uint8_t *)pixels);
+    else for (int y=a->y1; y<=a->y2; y++)
         memcpy(&pixels[y*W+a->x1],buf+(y-a->y1)*(a->x2-a->x1+1)*2,(a->x2-a->x1+1)*2);
     clock_gettime(CLOCK_THREAD_CPUTIME_ID,&f1); flush_ns+=(f1.tv_sec-f0.tv_sec)*1000000000ull+(f1.tv_nsec-f0.tv_nsec);
     lv_display_flush_ready(d);
@@ -1176,6 +1178,16 @@ bool sl_art_apply_scaled_async(lv_obj_t *c, int a, int size) {
     return true;
 }
 unsigned sl_art_made;
+void sl_art_trim_previews(void) {}
+void sl_art_preload_tile(lv_obj_t *back) { (void)back; }
+static lv_obj_t *hinted_covers[3];
+static int hinted_count, hint_calls;
+void sl_art_next_row(lv_obj_t *const *covers, int count) {
+    assert(count >= 0 && count <= 3);
+    hint_calls++;
+    hinted_count = count;
+    for (int i=0; i<count; i++) hinted_covers[i]=covers[i];
+}
 bool sl_art_busy(void) { return false; }
 bool sl_art_no_cover(int a) {(void)a;return false;}
 static signed char test_art_state[64];   /* the cover fetcher's view: 1 has, 0 none, -1 not looked at; 0 by default */
@@ -8790,7 +8802,12 @@ int main(void) {
         fake_books[2].cover_type=AA_TYPE_PNG|AA_FLAG_VORBIS_BASE64;
         fake_prog_on[0]=true;fake_prog[0].position=600000;fake_prog[0].last_played=10;
         books_page();
-        for(int k=0;k<100&&(!sl_book_art_state(bk_art_key(&fake_books[0]))||!sl_book_art_state(bk_art_key(&fake_books[1]))||!sl_book_art_state(bk_art_key(&fake_books[2]))||bk_npend);k++)frame(50);
+        /* The cover worker runs on wall time. A hundred simulated frames
+         * can finish before it has had a turn. */
+        for(int k=0;k<100&&(!sl_book_art_state(bk_art_key(&fake_books[0]))||!sl_book_art_state(bk_art_key(&fake_books[1]))||!sl_book_art_state(bk_art_key(&fake_books[2]))||bk_npend);k++) {
+            frame(50);
+            usleep(1000);
+        }
         for(int i=0;i<3;i++)assert(sl_book_art_state(bk_art_key(&fake_books[i]))==1);
         uint32_t tint=sl_book_art_tint(bk_art_key(&fake_books[0]));assert((tint>>16)>150 && (tint&0xff)<90);   /* red */
         assert(bk_hero && lv_color_to_u32(lv_obj_get_style_bg_color(bk_hero,0)) != lv_color_to_u32(lv_color_mix(lv_color_hex(bk_tint(&fake_books[0])),lv_color_hex(C_CARD),sl_theme()==1?70:110)));
@@ -8801,7 +8818,7 @@ int main(void) {
         page_pop();frame(400);
         /* not a picture: tried once, its mark kept */
         fake_book_str[0][AB_S_COVER]="/Audiobooks/Covered/broken.jpg";
-        books_page();for(int k=0;k<60&&!sl_book_art_state(bk_art_key(&fake_books[0]));k++)frame(50);
+        books_page();for(int k=0;k<60&&!sl_book_art_state(bk_art_key(&fake_books[0]));k++){frame(50);usleep(1000);}
         assert(sl_book_art_state(bk_art_key(&fake_books[0]))==-1);
         page_pop();frame(400);books_page();frame(200);assert(!bk_npend);page_pop();frame(400);
         memcpy(fake_books,sv_b,sizeof sv_b);memcpy(fake_book_str,sv_s,sizeof sv_s);memcpy(fake_prog,sv_p,sizeof sv_p);memcpy(fake_prog_on,sv_on,sizeof sv_on);fake_books_n=sv_n;

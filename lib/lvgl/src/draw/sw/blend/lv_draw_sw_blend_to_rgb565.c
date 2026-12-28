@@ -274,39 +274,15 @@ void LV_ATTRIBUTE_FAST_MEM lv_draw_sw_blend_color_to_rgb565(lv_draw_sw_blend_fil
     /*Opacity only*/
     else if(mask == NULL && opa < LV_OPA_MAX) {
         if(LV_RESULT_INVALID == LV_DRAW_SW_COLOR_BLEND_TO_RGB565_WITH_OPA(dsc)) {
-            uint32_t last_dest32_color = dest_buf_u16[0] + 1; /*Set to value which is not equal to the first pixel*/
-            uint32_t last_res32_color = 0;
-
+            /* Same rounded 5-bit mix as lv_color_16_16_mix. The opacity and
+             * foreground are constant across this fill. */
+            const uint32_t mix = (opa + 4u) >> 3;
+            const uint32_t fg = (((uint32_t)color16 * 0x10001u) & 0x07e0f81fu) * mix;
             for(y = 0; y < h; y++) {
-                x = 0;
-                if((lv_uintptr_t)&dest_buf_u16[0] & 0x3) {
-                    dest_buf_u16[0] = lv_color_16_16_mix(color16, dest_buf_u16[0], opa);
-                    x = 1;
-                }
-
-                for(; x < w - 2; x += 2) {
-                    if(dest_buf_u16[x] != dest_buf_u16[x + 1]) {
-                        dest_buf_u16[x + 0] = lv_color_16_16_mix(color16, dest_buf_u16[x + 0], opa);
-                        dest_buf_u16[x + 1] = lv_color_16_16_mix(color16, dest_buf_u16[x + 1], opa);
-                    }
-                    else {
-                        volatile uint32_t * dest32 = (uint32_t *)&dest_buf_u16[x];
-                        if(last_dest32_color == *dest32) {
-                            *dest32 = last_res32_color;
-                        }
-                        else {
-                            last_dest32_color =  *dest32;
-
-                            dest_buf_u16[x] = lv_color_16_16_mix(color16, dest_buf_u16[x + 0], opa);
-                            dest_buf_u16[x + 1] = dest_buf_u16[x];
-
-                            last_res32_color = *dest32;
-                        }
-                    }
-                }
-
-                for(; x < w ; x++) {
-                    dest_buf_u16[x] = lv_color_16_16_mix(color16, dest_buf_u16[x], opa);
+                for(x = 0; x < w; x++) {
+                    uint32_t bg = ((uint32_t)dest_buf_u16[x] * 0x10001u) & 0x07e0f81fu;
+                    uint32_t packed = ((fg + bg * (32u - mix)) >> 5) & 0x07e0f81fu;
+                    dest_buf_u16[x] = (uint16_t)(packed | (packed >> 16));
                 }
                 dest_buf_u16 = drawbuf_next_row(dest_buf_u16, dest_stride);
             }

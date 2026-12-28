@@ -161,7 +161,8 @@ static void snow_tile_draw(const lv_area_t *a, void *ud)
 {
     lv_layer_t *layer = ud;
     int i = snow_cap_get(lv_area_get_width(a), snow_cap_kind(a));
-    if (i < 0 || a->y1 - SNOW_CAP_UP > layer->_clip_area.y2 || a->y1 + SNOW_CAP_H < layer->_clip_area.y1) return;
+    if (i < 0 || a->y1 - SNOW_CAP_UP > layer->_clip_area.y2 || a->y1 - SNOW_CAP_UP + SNOW_CAP_H <= layer->_clip_area.y1 ||
+        a->x1 > layer->_clip_area.x2 || a->x2 < layer->_clip_area.x1) return;
     /* it settles in over half a second once the home screen is back */
     uint32_t age = lv_tick_get() - snow_laid;
     snow_image(layer, &snow_cap[i].dsc, a->x1, a->y1 - SNOW_CAP_UP, age >= 900 ? LV_OPA_COVER : age <= 400 ? LV_OPA_TRANSP : (lv_opa_t)((age - 400) * 255 / 500));
@@ -180,7 +181,16 @@ static void snow_draw(lv_event_t *e)
     }
 }
 static void snow_gone(lv_event_t *e) { (void)e; snow_obj = NULL; }
-static void snow_scrolled(lv_event_t *e) { (void)e; if (snow_obj) lv_obj_invalidate(snow_obj); }
+static void snow_scrolled(lv_event_t *e)
+{
+    if (!snow_obj) return;
+    /* Scrolling already paints the snow over the viewport, excluding
+     * opaque overlays. List also has snow over its ribbon above it. */
+    lv_area_t snow, viewport;
+    lv_obj_get_coords(snow_obj, &snow);
+    lv_obj_get_coords(lv_event_get_current_target(e), &viewport);
+    if (!lv_area_is_in(&snow, &viewport, 0)) lv_obj_invalidate(snow_obj);
+}
 /* the layer, on the home page of the day (a theme or layout change makes a new one) */
 static void snow_shapes(void)
 {

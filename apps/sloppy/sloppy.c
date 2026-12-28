@@ -679,6 +679,7 @@ static unsigned long sl_flushed_px;
  * strips everywhere, should the panel ever disagree. */
 static bool sl_direct, sl_direct_ok;
 static bool mini_core_ok;   /* the mini player's middle on screen is its own (mini_cut_cb) */
+static void scroll_cache_forget(void);
 static void sl_display_buffers(bool upright)
 {
     static uint8_t draw_bufs[2][W * 100 * 2] __attribute__((aligned(64)));
@@ -686,6 +687,7 @@ static void sl_display_buffers(bool upright)
     bool direct = upright && sl_direct_ok;
     if (set && direct == sl_direct) return;
     set = true;
+    scroll_cache_forget();
     if (direct)
         lv_display_set_buffers(disp, (void *)SL_SCREEN_PIXELS(), NULL, (uint32_t)W * H * 2,
                                LV_DISPLAY_RENDER_MODE_DIRECT);
@@ -791,10 +793,13 @@ static void sl_power_redraw(lv_timer_t *t)
 #ifdef HAVE_HIBY_BLUETOOTH
 static void sl_bt_on_wake(void);
 #endif
+static long sl_mem_available_kb(void);
+static void scroll_cache_reserve(long kb);
 static void sl_power_finish_wake(void)
 {
     if (!sl_power_wake_pending) return;
     periodic_ui();                      /* labels froze while the panel was dark */
+    if (sl_direct) scroll_cache_reserve(sl_mem_available_kb());
     /* The panel can lose its framebuffer while the light is off.
      * Draw the lock screen before exposing it to the user. The panel must
      * be enabled first: while it is off lcd_update_rect() drops the frame,
@@ -1701,7 +1706,7 @@ static void on_click(lv_obj_t *o, lv_event_cb_t cb, void *ud)
  * album's art comes. With mark, a note in the album's own light tint sits
  * in it: the title is printed under these covers, so it isn't repeated in
  * the art (B2). */
-static lv_obj_t *cover(lv_obj_t *parent, int album, int size, bool mark)
+static lv_obj_t *cover_box(lv_obj_t *parent, int album, int size, bool mark, bool async)
 {
     const struct sl_album *al = &sl_lib.albums[album];
     lv_obj_t *c = box(parent);
@@ -1722,9 +1727,17 @@ static lv_obj_t *cover(lv_obj_t *parent, int album, int size, bool mark)
         lv_obj_remove_flag(n, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_flag(n, LV_OBJ_FLAG_EVENT_BUBBLE);
     }
-    sl_art_apply(c, album, size);
+    /* Rebinding a row is part of reading the finger. Enqueue even the
+     * file lookup and give LVGL a memory image when the worker finishes. */
+    if (async && size <= SL_ART_GRID) sl_art_apply_scaled_async(c, album, size);
+    else sl_art_apply(c, album, size);
     if (n && lv_obj_get_child_count(c) > 1) lv_obj_delete(n);   /* the art came at once: nothing to draw under it */
     return c;
+}
+
+static lv_obj_t *cover(lv_obj_t *parent, int album, int size, bool mark)
+{
+    return cover_box(parent, album, size, mark, true);
 }
 
 static void fmt_time(char *b, int n, long ms)
@@ -4282,12 +4295,18 @@ static void mini_cb(lv_event_t *e)
  * from its top edge to the foot of the screen (A12): nothing above it
  * changes (a fade would only band on the 16-bit panel). It comes and goes
  * with the player, and leaves home's wallpaper alone. */
+static lv_obj_t *mini_scrim_page(void)
+{
+    if (npages < 2) return NULL;
+    lv_obj_t *pg = pages[npages - 1];
+    return lv_obj_get_style_bg_opa(pg, 0) == LV_OPA_COVER &&
+           lv_obj_get_style_bg_grad_dir(pg, 0) == LV_GRAD_DIR_NONE ? pg : NULL;
+}
 static void mini_scrim_cb(lv_event_t *e)
 {
     if (lv_event_get_code(e) == LV_EVENT_REFR_EXT_DRAW_SIZE) { lv_event_set_ext_draw_size(e, SL_FLOAT); return; }
-    if (npages < 2) return;
-    lv_obj_t *pg = pages[npages - 1];
-    if (lv_obj_get_style_bg_opa(pg, 0) < LV_OPA_COVER || lv_obj_get_style_bg_grad_dir(pg, 0) != LV_GRAD_DIR_NONE) return;
+    lv_obj_t *pg = mini_scrim_page();
+    if (!pg) return;
     lv_area_t m;
     lv_obj_get_coords(lv_event_get_current_target(e), &m);   /* the player, or the picking bar in its place */
     lv_draw_rect_dsc_t d;
@@ -4831,10 +4850,32 @@ static void statusbar_update(void)
     hidden_if_changed(sb_bolt, !charging);
 }
 #include "sloppy_devhud.inc"
+#include "sloppy_scroll.inc"
 
+/* Build the long library lists synchronously. Their rows have never
+ * been displayed, so invalidate the finished page once instead of
+ * clipping each intermediate label and style change. Keep these pairs
+ * balanced even when the library is empty or a list cannot be built. */
+static lv_obj_t *library_begin(const char *title, lv_obj_t **page)
+{
+    lv_obj_t *body = page_new(title, page);
+    scroll_cache_attach(body);
+    lv_display_enable_invalidation(disp, false);
+    return body;
+}
+static void library_show(lv_obj_t *page, bool replace, bool forward)
+{
+    lv_display_enable_invalidation(disp, true);
+    lv_obj_invalidate(page);
+    if (replace) page_replace(page, forward);
+    else page_push(page);
+}
+
+/* ---------------------------------------------------------- library UI */
 static void album_open_cb(lv_event_t *e);
 
 static void song_open_cb(lv_event_t *e);
+static void album_underlay(lv_event_t *e);
 
 /* The labels are laid out before the row knows its width (a list with
  * the A-Z rail is narrower): size them once it does, so a title ends
@@ -4933,6 +4974,7 @@ static lv_obj_t *song_cover(lv_obj_t *row, int album)
 {
     lv_obj_t *art = cover(row, album, SL_ART_ROW, false);
     sl_align(art, LV_ALIGN_LEFT_MID, SL_ROW_ART_X, 0);
+    lv_obj_add_event_cb(art, album_underlay, LV_EVENT_DRAW_MAIN | LV_EVENT_PREPROCESS, art);
     return art;
 }
 
@@ -5543,49 +5585,6 @@ static void album_caption_align(lv_obj_t *l)
 {
     if (sl_ui_rtl()) lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
 }
-static void album_grid(lv_obj_t *body, const int *albums, int n)
-{
-    lv_obj_t *g = box(body);
-    lv_obj_set_width(g, lv_pct(100));
-    lv_obj_set_height(g, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(g, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_column(g, 14, 0);
-    lv_obj_set_style_pad_row(g, 16, 0);
-    if (sl_ui_rtl()) lv_obj_set_style_base_dir(g, LV_BASE_DIR_RTL, 0);   /* Hebrew and Arabic: the first album on the right */
-    int cw = (W - 28 - 14) / 2;
-    for (int k = 0; k < n; k++)
-    {
-        int a = albums[k];
-        const struct sl_album *al = &sl_lib.albums[a];
-        lv_obj_t *cell = box(g);
-        char b[80];
-        album_caption(b, sizeof b, al, true);
-        /* the captions by the fonts in use (cw + 58 at Standard) */
-        int th = lv_font_get_line_height(&ss_semibold_18) + 2, sh = b[0] ? lv_font_get_line_height(&ss_regular_16) + 1 : 0;
-        lv_obj_set_size(cell, cw, cw + 8 + th + sh + 6);
-        album_badge(cover(cell, a, cw, true), a);
-        lv_obj_t *t = text(cell, al->title, &ss_semibold_18, 0xffffff);
-        lv_obj_set_width(t, cw);
-        lv_obj_set_height(t, th);
-        lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
-        album_caption_align(t);
-        sl_label_deep(t);
-        lv_obj_set_pos(t, 0, cw + 8);
-        if (b[0])
-        {
-            lv_obj_t *s = text(cell, b, &ss_regular_16, C_SUB);   /* a fixed pale grey vanished on the light theme */
-            lv_obj_set_width(s, cw);
-            lv_obj_set_height(s, sh);
-            lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
-            album_caption_align(s);
-            sl_label_deep(s);
-            lv_obj_set_pos(s, 0, cw + 8 + th);
-        }
-        on_click(cell, album_open_cb, (void *)(intptr_t)a);
-        lv_obj_add_event_cb(cell, album_long_cb, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)(a << 1));   /* hold: its sheet */
-    }
-}
-
 #define ALBUM_VSLOTS 24
 /* Two covers across with their names, or (Zune) three small ones alone */
 static int av_cols(void) { return sl_zune() ? 3 : 2; }
@@ -5599,7 +5598,7 @@ struct album_grid_view {
     lv_obj_t *body, *host;
     lv_obj_t *cells[ALBUM_VSLOTS];
     int indexes[ALBUM_VSLOTS];
-    int count;
+    int count, last_y, next_row;
     bool binding;
 };
 static struct album_grid_view *album_view;
@@ -5624,6 +5623,31 @@ static int cmp_album_year(const void *a, const void *b)
     int x = sl_lib.albums[*(const int *)a].year, y = sl_lib.albums[*(const int *)b].year;
     return x < y ? 1 : x > y ? -1 : strcasecmp(sl_lib.albums[*(const int *)a].title, sl_lib.albums[*(const int *)b].title);
 }
+/* A pending album has a gradient and a note. The async image arrives
+ * above both and underneath the badges. Once it covers the box, avoid
+ * painting the two hidden layers. Check at draw time so that reclaiming
+ * the image immediately restores the placeholder, without extra state. */
+static void album_underlay(lv_event_t *e)
+{
+    lv_obj_t *art = lv_event_get_user_data(e);
+    unsigned n = lv_obj_get_child_count(art);
+    for (unsigned i = 0; i < n && i < 2; i++)
+    {
+        lv_obj_t *img = lv_obj_get_child(art, i);
+        if (!lv_obj_check_type(img, &lv_image_class)) continue;
+        const lv_image_dsc_t *src = lv_image_get_src(img);
+        if (!src || lv_image_src_get_type(src) != LV_IMAGE_SRC_VARIABLE || src->header.cf != LV_COLOR_FORMAT_RGB565 ||
+            lv_obj_has_flag(img, LV_OBJ_FLAG_HIDDEN) || lv_obj_get_style_image_opa(img, 0) != LV_OPA_COVER ||
+            lv_obj_get_style_opa(img, 0) != LV_OPA_COVER || lv_image_get_rotation(img) ||
+            lv_image_get_scale_x(img) != LV_SCALE_NONE || lv_image_get_scale_y(img) != LV_SCALE_NONE) return;
+        lv_area_t a, b;
+        lv_obj_get_coords(art, &a);
+        lv_obj_get_coords(img, &b);
+        if (lv_area_is_equal(&a, &b)) lv_event_stop_processing(e);
+        return;
+    }
+}
+
 static lv_obj_t *album_virtual_cell(lv_obj_t *host, int position)
 {
     int a = albums_order()[position];
@@ -5638,6 +5662,10 @@ static lv_obj_t *album_virtual_cell(lv_obj_t *host, int position)
     lv_obj_add_event_cb(cell, album_long_cb, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)(a << 1 | 1));
     lv_obj_t *art = cover(cell, a, sl_zune() ? SL_ART_SMALL : SL_ART_PAGE, !sl_zune());
     lv_obj_align(art, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_add_event_cb(art, album_underlay, LV_EVENT_DRAW_MAIN | LV_EVENT_PREPROCESS, art);
+    lv_obj_t *note = lv_obj_get_child(art, 0);
+    if (note && !lv_obj_check_type(note, &lv_image_class))
+        lv_obj_add_event_cb(note, album_underlay, LV_EVENT_DRAW_MAIN | LV_EVENT_PREPROCESS, art);
     album_badge(art, a);
     if (sel_kind_on(SEL_ALBUMS)) sel_cell_mark(art, a);
     if (!sl_zune())
@@ -5679,6 +5707,36 @@ static void album_virtual_scroll(lv_event_t *e)
         if (v->cells[slot]) lv_obj_delete(v->cells[slot]);
         v->cells[slot] = album_virtual_cell(v->host, k);
         v->indexes[slot] = k;
+    }
+    /* Only the next row in the direction of travel. No read-ahead on
+     * opening the page, scrubbing the A-Z rail or a programmatic jump. */
+    int y = lv_obj_get_scroll_y(v->body);
+    if (y != v->last_y)
+    {
+        int row = -1;
+        if (lv_indev_get_scroll_obj(touch) == v->body)
+        {
+            lv_area_t view, host;
+            lv_obj_get_coords(v->body, &view);
+            lv_obj_get_coords(v->host, &host);
+            int pitch = av_row(), size = sl_zune() ? SL_ART_SMALL : SL_ART_PAGE;
+            if (y > v->last_y) row = (view.y2 - host.y1 + pitch) / pitch;
+            else if (view.y1 >= host.y1 + size) row = (view.y1 - host.y1 - size) / pitch;
+            if (row < first_row || row >= first_row + rows || row >= last_row) row = -1;
+        }
+        /* Refresh while advancing slowly through the same row too.
+         * Both readers may still be busy with the last visible pair. */
+        if (row >= 0 || row != v->next_row)
+        {
+            lv_obj_t *covers[3];
+            int n = 0;
+            if (row >= 0)
+                for (int k = row * cols; k < v->count && k < (row + 1) * cols; k++)
+                    covers[n++] = lv_obj_get_child(v->cells[k % slots], 0);
+            sl_art_next_row(covers, n);
+            v->next_row = row;
+        }
+        v->last_y = y;
     }
     v->binding = false;
 }
@@ -5849,6 +5907,18 @@ static void az_sleep(lv_obj_t *page, bool sleep)
         }
     }
 }
+/* The last column a page's rows use. They leave the rail a gutter, which
+ * a scroll need not draw again: the rail does that when it changes. */
+static int az_rows_x2(lv_obj_t *page)
+{
+    for (uint32_t i = 0; i < lv_obj_get_child_count(page); i++)
+    {
+        lv_obj_t *c = lv_obj_get_child(page, i);
+        for (uint32_t k = 0; k < lv_obj_get_event_count(c); k++)
+            if (lv_event_dsc_get_cb(lv_obj_get_event_dsc(c, k)) == az_rail_cb) return AZ_X - 1;
+    }
+    return W - 1;
+}
 static struct az_state *az_rail_groups(lv_obj_t *page, lv_obj_t *body, int n, az_key_fn key, az_jump_fn jump, void *ctx,
                                        int nb, char (*lab)[8], char (*big)[12], int *start)
 {
@@ -5942,6 +6012,7 @@ static void album_virtual_grid(lv_obj_t *body)
     struct album_grid_view *v = calloc(1, sizeof *v);
     if (!v) { toast_warn("Not enough memory to show albums"); return; }
     v->body = body;
+    v->next_row = -1;
     v->count = sl_lib.n_albums;
     for (int i = 0; i < ALBUM_VSLOTS; i++) v->indexes[i] = -1;
     v->host = box(body);
@@ -6114,7 +6185,7 @@ static int albums_added_group(int i)
 static void albums_page_at(int offset, bool replace)
 {
     if (offset < 0 || (sl_lib.n_albums && offset >= sl_lib.n_albums)) return;
-    lv_obj_t *p, *body = page_new("Albums", &p);
+    lv_obj_t *p, *body = library_begin("Albums", &p);
     char b[72];
     if (albums_sort < 0 || albums_sort > 3) albums_sort = 0;
     free(albums_year_order);
@@ -6152,7 +6223,7 @@ static void albums_page_at(int offset, bool replace)
         if (!r) sl_scroll_indicator(body);
         play_menu_button(p, SEL_ALBUMS);
     }
-    if (replace) page_replace(p, offset >= albums_current_offset); else page_push(p);
+    library_show(p, replace, offset >= albums_current_offset);
     if (offset && album_view)
         lv_obj_scroll_to_y(body, lv_obj_get_y(album_view->host) + (offset / av_cols()) * av_row(), LV_ANIM_OFF);
     albums_current_offset = offset;
@@ -6290,7 +6361,7 @@ static void rated_name(int g, char *lab, char *big)
 }
 static void songs_page_at(bool replace)
 {
-    lv_obj_t *p, *body = page_new("Songs", &p);
+    lv_obj_t *p, *body = library_begin("Songs", &p);
     int n = sl_lib.n_tracks;
     if (!n) lib_empty(body, "No songs in your library yet.");
     /* any order but A-Z is a list of its own, played from the row tapped */
@@ -6326,7 +6397,7 @@ static void songs_page_at(bool replace)
         play_menu_button(p, SEL_SONGS);
     }
     else free(order);
-    if (replace) page_replace(p, true); else page_push(p);
+    library_show(p, replace, true);
 }
 
 static void card_row_cb(lv_event_t *e);
@@ -7005,7 +7076,7 @@ static void aa_list_deleted(lv_event_t *e)
 }
 static void artists_page(void)
 {
-    lv_obj_t *p, *body = page_new("Album artists", &p);
+    lv_obj_t *p, *body = library_begin("Album artists", &p);
     int n = 0, *starts = malloc(((size_t)sl_lib.n_albums + 1) * sizeof *starts);
     for (int k = 0; starts && k < sl_lib.n_albums; k += artist_span(k)) starts[n++] = k;
     if (!n)
@@ -7029,7 +7100,7 @@ static void artists_page(void)
             play_menu_button(p, SEL_ARTISTS);
         }
     }
-    page_push(p);
+    library_show(p, false, true);
 }
 
 /* ------------------------------------------------------------- Artists */
@@ -7135,7 +7206,7 @@ static void tartists_play_cb(lv_event_t *e)
 }
 static void tartists_page(void)
 {
-    lv_obj_t *p, *body = page_new("Artists", &p);
+    lv_obj_t *p, *body = library_begin("Artists", &p);
     lv_obj_set_user_data(p, (void *)(intptr_t)PG_TAGS);
     int n = tg_n_artists();
     if (!tg_ready() && sl_lib.n_albums) sl_empty(body, IC_ARTISTS, 96, "Not enough memory to list artists one by one.",
@@ -7157,7 +7228,7 @@ static void tartists_page(void)
             header_button(p, LV_SYMBOL_PLAY, tartists_play_cb, (void *)0);
         }
     }
-    page_push(p);
+    library_show(p, false, true);
 }
 
 /* ---------------------------------------------- genres, years, decades */
@@ -7229,6 +7300,7 @@ static void group_page(intptr_t key)
     if (songs && kind != 0x70000) play_pair(body, group_play_cb, key, 4);
     char label[48];
     section(body, sl_count(label, sizeof label, n, "%s ALBUM", "%s ALBUMS"));
+    scroll_cache_attach(body);
     grid_view_new(body, list, n, n, NULL);
     page_push(p);
 }
@@ -8395,7 +8467,7 @@ static void music_page_at(bool replace)
 {
     mu_load();
     bool rtl = sl_ui_rtl();
-    lv_obj_t *p, *body = page_new("Music", &p);
+    lv_obj_t *p, *body = library_begin("Music", &p);
     mu_page_obj = p;
     lv_obj_add_event_cb(p, mu_page_deleted, LV_EVENT_DELETE, NULL);
     lv_obj_set_flex_flow(body, LV_FLEX_FLOW_ROW_WRAP);
@@ -8454,7 +8526,7 @@ static void music_page_at(bool replace)
     }
     if (sl_lib.n_tracks) header_button(p, LV_SYMBOL_SHUFFLE, tile_cb, (void *)(intptr_t)ACT_SHUFFLE);
     header_button(p, LV_SYMBOL_EDIT, mu_arrange_cb, NULL);
-    if (replace) page_replace(p, true); else page_push(p);
+    library_show(p, replace, true);
 }
 
 static void classic_accept_cb(lv_event_t *e)
@@ -10134,6 +10206,7 @@ static void sl_mem_release(const char *why, bool images)
     if (!qp_open && !qp_bd_on() && !cf_is_open() && !po_is_open() && (qp_glass_px || qp_sharp_px))
     {
         freed += (qp_glass_px ? 1 : 0) + (qp_sharp_px ? 1 : 0);
+        scroll_cache_forget();
         free(qp_glass_px); free(qp_sharp_px);
         qp_glass_px = qp_sharp_px = NULL;
         qp_glass_ok = false;
@@ -10157,6 +10230,7 @@ static void sl_mem_release(const char *why, bool images)
         sl_log("memory: released Now Playing's backdrops (%s)", why);
     }
     xe_free();                               /* colour emoji: read again as words need them */
+    sl_art_trim_previews();
     if (images) lv_image_cache_drop(NULL);   /* decoded art reloads from the thumbnails */
     /* Cover Flow's covers, shut: kept 10 minutes for a quick return, but
      * short of memory they go now (5 Nov: 3.7 MB of them sat through a
@@ -10337,6 +10411,7 @@ static void sl_mem_watch(void)
     if (kb < 0) { next_ms = now + 5000; return; }
     long floor_kb = sl_mem_floor_kb();
     next_ms = now + (kb < floor_kb + 4096 ? 1000 : 5000);
+    if (!touch_down_since && !lv_indev_get_scroll_obj(touch)) scroll_cache_reserve(kb);
     bool was_low = low;
     low = kb < floor_kb;
     if (low && (!was_low || (int32_t)(now - released_ms) >= 30000))
@@ -11291,7 +11366,10 @@ static void sloppy_run(void)
         SL_AT("library");
 
         static uint32_t next_lib_step_ms;
-        if (lib_state == SL_LIB_LOADING &&
+        /* A single SD lookup may last longer than several refreshes.
+         * Keep startup library work out of a drag and its glide. */
+        if (lib_state == SL_LIB_LOADING && (wallpaper_screen_dark ||
+            (!touch_down_since && !lv_indev_get_scroll_obj(touch) && sl_ms() - last_touch_ms >= 120)) &&
             (int32_t)(sl_ms() - next_lib_step_ms) >= 0)
         {
             static long next_banner;
@@ -11401,6 +11479,9 @@ static void sloppy_run(void)
             bool playing = is_playing();
             if (playing && pcmbuf_is_lowdata())
                 next_art_ms = now + 250;
+            else if (now - last_touch_ms > 1200 && !touch_down_since && !lv_indev_get_scroll_obj(touch) &&
+                     xf_album_idle(lib_epoch))
+                next_art_ms = sl_ms() + 150;
             else
             {
                 uint64_t art_from = cfm.on ? sl_perf_now_us() : 0;

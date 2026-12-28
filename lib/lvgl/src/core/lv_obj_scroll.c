@@ -9,6 +9,8 @@
 #include "lv_obj_scroll_private.h"
 #include "../misc/lv_anim_private.h"
 #include "lv_obj_private.h"
+#include "lv_refr_private.h"
+#include "../display/lv_display_private.h"
 #include "../indev/lv_indev.h"
 #include "../indev/lv_indev_scroll.h"
 #include "../display/lv_display.h"
@@ -422,7 +424,18 @@ lv_result_t lv_obj_scroll_by_raw(lv_obj_t * obj, int32_t x, int32_t y)
     lv_obj_move_children_by(obj, x, y, true);
     lv_result_t res = lv_obj_send_event(obj, LV_EVENT_SCROLL, NULL);
     if(res != LV_RESULT_OK) return res;
-    lv_obj_invalidate(obj);
+
+    /* Translation alone doesn't change the pixels in content coordinates.
+     * Keep the ordinary damage from the event handlers above. */
+    lv_display_t * disp = lv_obj_get_display(obj);
+    if(x == 0 && disp && disp->scroll_cache && disp->scroll_cache->obj == obj) {
+        lv_area_t area = obj->coords;
+        if(lv_obj_area_is_visible(obj, &area)) {
+            if(disp->scroll_cache->clip_cb) disp->scroll_cache->clip_cb(obj, &area);
+            lv_inv_area(disp, &area);
+        }
+    }
+    else lv_obj_invalidate(obj);
     return LV_RESULT_OK;
 }
 

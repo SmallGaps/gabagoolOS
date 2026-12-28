@@ -24,9 +24,26 @@ extern "C" {
  *      TYPEDEFS
  **********************/
 
+/* GabagoolOS: one full-width vertical viewport. On a nonuniform
+ * background only the opaque rectangles in a nominated grid are reused.
+ * The owner supplies height lines of hor_res RGB565 pixels and an array
+ * of height content coordinates (-1 when invalid). It must detach the
+ * cache before deleting the viewport, freeing or reusing the pixels. */
+typedef struct lv_scroll_cache_t {
+    lv_obj_t * obj;
+    lv_obj_t * grid;
+    uint16_t * pixels;
+    int32_t * rows;
+    int32_t height;
+    int32_t x2;     /* The last column held. An index beside the list is neither copied nor damaged by it. */
+    void (*clip_cb)(lv_obj_t * obj, lv_area_t * area); /* Exclude stationary, opaque overlays */
+} lv_scroll_cache_t;
+
 /**********************
  * GLOBAL PROTOTYPES
  **********************/
+
+void lv_refr_scroll_dirty(lv_scroll_cache_t * cache, const lv_obj_t * obj, const lv_area_t * area);
 
 /**
  * Initialize the screen refresh subsystem

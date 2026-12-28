@@ -102,7 +102,7 @@ static lv_obj_t *sq_result_row(const char *t1, const char *t2, int album, lv_eve
 
 /* "See all": every artist or album the last search found, past the four
  * it shows (an artist is its first index in albums_by_artist) */
-#define SQ_ALL_MAX 120               /* a grid of covers, not a virtual one: kept small for the R1 */
+#define SQ_ALL_MAX 120               /* cap the number of search matches */
 static int *sq_all_artists, *sq_all_albums, sq_n_all_artists, sq_n_all_albums;
 static void sq_artist_line(int k, char *b, size_t n)
 {
@@ -128,7 +128,19 @@ static void sq_see_all_cb(lv_event_t *e)
             sq_artist_line(k, b, sizeof b);
             sq_result_row_in(body, sl_lib.albums[sl_lib.albums_by_artist[k]].artist, b, sl_lib.albums_by_artist[k], sq_artist_cb, k);
         }
-    else album_grid(body, sq_all_albums, n);
+    else
+    {
+        /* The search can change behind this page. Give the virtual grid
+         * its own order and only create the cells around the viewport. */
+        int *list = malloc((size_t)n * sizeof *list);
+        if (list)
+        {
+            memcpy(list, sq_all_albums, (size_t)n * sizeof *list);
+            scroll_cache_attach(body);
+            grid_view_new(body, list, n, n, NULL);
+        }
+        else toast_warn("Not enough memory to show albums");
+    }
     page_push(p);
 }
 static void sq_see_all_row(int n, bool artists)
