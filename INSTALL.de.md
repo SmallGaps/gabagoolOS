@@ -103,9 +103,9 @@ Minuten am Ladegerät und drück nichts. Schalte ihn dann wie gewohnt ein und
 warte 5 Minuten.
 
 **Immer noch nichts?** Halte die Ein/Aus-Taste 15 Sekunden gedrückt, um ihn
-auszuschalten. Halte die Lauter-Taste gedrückt, drück die Ein/Aus-Taste und
-halte die Lauter-Taste noch 10 Sekunden. Warte 5 Minuten. Wenn die
-Bootmenü-Datei noch auf der Karte ist, wird sie so noch einmal installiert.
+auszuschalten. Halte die Lauter-Taste gedrückt, drück dabei die Ein/Aus-Taste
+und halte die Lauter-Taste noch 10 Sekunden lang gedrückt. Warte 5 Minuten. Wenn
+die Bootmenü-Datei noch auf der Karte ist, wird sie so noch einmal installiert.
 
 **Wenn das nicht hilft,** leg eine frische Datei auf die Karte. Solange der R1
 nicht startet, kann der Computer die Karte nicht über ihn sehen. Du brauchst
@@ -120,22 +120,22 @@ also einen Kartenleser oder einen Computer oder ein Handy mit Kartensteckplatz.
    benenne sie in `r1.upt` um. Gibt es schon eine `r1.upt`, ersetze sie. Gibt es
    eine `update.upt`, verschieb sie in einen Ordner.
 4. Wirf die Karte aus und steck sie wieder in den R1.
-5. Halte die Lauter-Taste gedrückt, drück die Ein/Aus-Taste und halte die
-   Lauter-Taste noch 10 Sekunden.
+5. Halte die Lauter-Taste gedrückt, drück dabei die Ein/Aus-Taste und halte die
+   Lauter-Taste noch 10 Sekunden lang gedrückt.
 6. Lass ihn 5 Minuten in Ruhe. Er installiert die Datei und startet von selbst.
 7. Wenn er wieder läuft, lösche `r1.upt` aus dem Hauptverzeichnis der Karte.
 
 **Startet er immer noch nicht?** Mach die Schritte 2 bis 6 noch einmal mit HiBys
 eigener Firmware. Öffne im [Hilfecenter von
 HiBy](https://store.hiby.com/apps/help-center) "HiBy R1 Firmware Download &
-Guidance" und wähle **V2.0**, keine ältere. Damit kommt der HiBy Player zurück
+Guidance" und wähle **V2.0**, keine ältere. Damit kommt der HiBy-Player zurück
 und unser Bootmenü ist weg. GabagoolOS und deine Musik bleiben auf der Karte.
 
 Die Leiser-Taste hilft hier nicht. Sie öffnet unser Bootmenü, und genau das
 fehlt.
 
-Wir haben die Bootmenü-Datei auf diesem Weg installiert, aber nur auf einem R1,
-der noch lief, aus der Zeit vor HiBys Firmware 2.0. Auf einem, der nicht mehr
+Wir haben ausprobiert, die Bootmenü-Datei so zu installieren, aber nur auf einem
+R1 aus der Zeit vor HiBys Firmware 2.0, der noch lief. Auf einem, der nicht mehr
 startet, haben wir es nicht ausprobiert, und HiBys V2.0-Datei auch nicht.
 
 Kommst du nicht weiter? Schreib an hello@smallgapsstudio.com und sag uns, was

@@ -120,7 +120,7 @@ leitor de cartões, ou de um computador ou celular com entrada para o cartão.
 5. Segure Aumentar volume, aperte o botão liga/desliga e continue segurando
    Aumentar volume por 10 segundos.
 6. Não mexa nele por 5 minutos. Ele instala o arquivo e liga sozinho.
-7. Quando ele voltar, apague `r1.upt` da raiz do cartão.
+7. Quando ele voltar a funcionar, apague `r1.upt` da raiz do cartão.
 
 **Continua sem ligar?** Repita os passos 2 a 6 com o firmware da própria HiBy.
 Na [central de ajuda da HiBy](https://store.hiby.com/apps/help-center), abra

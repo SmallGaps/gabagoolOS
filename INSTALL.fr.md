@@ -103,10 +103,10 @@ lent et prend normalement une minute environ. Laissez le R1 en charge 20 minutes
 avec la carte dedans, sans appuyer sur rien. Allumez-le ensuite comme d'habitude
 et attendez 5 minutes.
 
-**Toujours rien ?** Maintenez la touche marche 15 secondes pour l'éteindre.
+**Toujours rien ?** Maintenez la touche marche 15 secondes pour éteindre le R1.
 Maintenez Volume haut, appuyez sur la touche marche et gardez Volume haut
-enfoncé 10 secondes. Attendez 5 minutes. Si le fichier du menu de démarrage est
-encore sur la carte, il est réinstallé.
+enfoncé encore 10 secondes. Attendez 5 minutes. Si le fichier du menu de
+démarrage est encore sur la carte, il est réinstallé.
 
 **Si cela ne suffit pas,** mettez un nouveau fichier sur la carte. Tant que le
 R1 ne démarre pas, l'ordinateur ne peut pas voir la carte à travers lui : il
@@ -123,7 +123,7 @@ emplacement pour la carte.
    `update.upt`, déplacez-le dans un dossier.
 4. Éjectez la carte et remettez-la dans le R1.
 5. Maintenez Volume haut, appuyez sur la touche marche et gardez Volume haut
-   enfoncé 10 secondes.
+   enfoncé encore 10 secondes.
 6. N'y touchez pas pendant 5 minutes. Le R1 installe le fichier et démarre tout
    seul.
 7. Quand il fonctionne à nouveau, supprimez `r1.upt` de la racine de la carte.
@@ -134,8 +134,8 @@ ouvrez "HiBy R1 Firmware Download & Guidance" et choisissez **V2.0**, pas une
 version plus ancienne. Le lecteur HiBy revient et notre menu de démarrage est
 supprimé. GabagoolOS et votre musique restent sur la carte.
 
-Volume bas n'aide pas ici. Cette touche ouvre notre menu de démarrage, et c'est
-justement lui qui manque.
+Volume bas ne sert à rien ici. Cette touche ouvre notre menu de démarrage, et
+c'est justement lui qui manque.
 
 Nous avons essayé d'installer ainsi le fichier du menu de démarrage, mais
 seulement sur un R1 qui marchait encore, d'avant le firmware HiBy 2.0. Nous ne
