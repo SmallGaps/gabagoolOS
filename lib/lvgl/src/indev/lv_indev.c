@@ -1383,9 +1383,11 @@ static void indev_proc_release(lv_indev_t * indev)
 
         /*Get the transformed vector with this object*/
         if(scroll_obj) {
-            /* The list owns the throw now. Recycling the released row
-             * must not reset the pointer and stop its parent's glide. */
+            /* The first throw step can recycle the released row before
+             * lv_indev_read returns. Clear both references so deleting
+             * that row cannot reset the pointer and stop the list. */
             indev->pointer.last_obj = NULL;
+            indev_obj_act = NULL;
             int16_t angle = 0;
             int16_t scale_x = 256;
             int16_t scale_y = 256;

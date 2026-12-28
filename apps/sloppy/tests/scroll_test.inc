@@ -1614,6 +1614,39 @@ static void album_slide_checks(void)
     printf("PASS: album grid, both artist lists, album detail and Songs show covers during the slide.\n");
 }
 
+/* The first step of a fast glide can retire the pressed album while
+ * LVGL is still handling the lift. The list must keep the throw. */
+static void album_release_recycle(void)
+{
+    int theme = global_settings.sloppy_theme;
+    global_settings.sloppy_theme = 3;  /* Zule's short, three-across rows */
+    appearance_reload((void *)2); frame(500);
+    albums_page(); frame(500);
+    struct album_grid_view *v = album_view;
+    lv_area_t host;
+    lv_obj_get_coords(v->host, &host);
+    int row = 20, k = row * av_cols() + 1, slot = k % av_slots();
+    int start = lv_obj_get_scroll_y(v->body) + host.y1 + row * av_row() - 390;
+    list_rest(v->body, start);
+    assert(v->indexes[slot] == k);
+    assert(lv_indev_search_obj(lv_screen_active(), &(lv_point_t){178, 460}) == v->cells[slot]);
+
+    list_sample(460, true, 16);
+    for (int i = 1; i <= 6; i++) list_sample(460 - 70 * i, true, 11);
+    assert(lv_obj_get_scroll_y(v->body) == start + 420 && v->indexes[slot] == k);
+    list_sample(0, false, 30);
+    int at_lift = lv_obj_get_scroll_y(v->body);
+    assert(at_lift > start + 420 && v->indexes[slot] != k);
+    assert(lv_indev_get_scroll_obj(touch) == v->body && lv_indev_get_scroll_velocity_y(touch) < 0);
+    frame(16);
+    assert(lv_obj_get_scroll_y(v->body) > at_lift);
+
+    list_rest(v->body, 0);
+    page_pop(); frame(500);
+    global_settings.sloppy_theme = theme;
+    appearance_reload((void *)2); frame(500);
+}
+
 static void album_grid_checks(void)
 {
     struct album_grid_view *v = album_view;
@@ -1823,6 +1856,7 @@ static void scroll_tests(void)
     list_continuation(album_view->body);
     list_latency(album_view->body);
     page_pop(); frame(500);
+    album_release_recycle();
     artists_page();
     scroll_measure(artists_view->body, "Artists");
     artist_contacts(artists_view);
