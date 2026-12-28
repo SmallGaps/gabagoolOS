@@ -83,6 +83,52 @@ You can delete the old folders later if you want the space back.
 3. That removes the boot menu. Delete the `.rockbox` folder if you want the
    space back. Your music is never touched.
 
+## If your R1 won't start
+
+This can happen if the battery or the card gave out while the boot menu was
+being installed. The installer writes to the R1's own memory, not to your card,
+so your music should be fine.
+
+**First, give it time.** An install looks like a slow start and normally takes
+about a minute. Leave the R1 on a charger for 20 minutes with the card in, and
+don't press anything. Then turn it on as usual and wait 5 minutes.
+
+**Still nothing?** Hold Power for 15 seconds to turn it off. Hold Volume Up,
+press Power, and keep holding Volume Up for 10 seconds. Wait 5 minutes. If the
+boot menu file is still on your card, this installs it again.
+
+**If that doesn't help,** put a fresh file on the card. The R1 can't show its
+card to a computer while it won't start, so you need a card reader, or a
+computer or phone with a slot for the card.
+
+1. Download `GabagoolOS-<version>-boot-menu.upt` from the [latest
+   release](https://github.com/SmallGaps/gabagoolOS/releases/latest). Not the
+   zip, and not the `.gbupdate` file.
+2. Hold Power for 15 seconds to turn the R1 off. Take the card out and put it
+   in the reader.
+3. Copy the file to the top of the card, not inside a folder, and rename it
+   `r1.upt`. If there is already an `r1.upt`, replace it. If there is an
+   `update.upt`, move it into a folder.
+4. Eject the card and put it back in the R1.
+5. Hold Volume Up, press Power, and keep holding Volume Up for 10 seconds.
+6. Leave it alone for 5 minutes. It installs the file and starts by itself.
+7. When it's back, delete `r1.upt` from the top of the card.
+
+**Still not starting?** Do steps 2 to 6 again with HiBy's own firmware. On
+[HiBy's help centre](https://store.hiby.com/apps/help-center), open "HiBy R1
+Firmware Download & Guidance" and choose **V2.0**, not an older one. That
+brings back the HiBy player and removes our boot menu. GabagoolOS and your
+music stay on the card.
+
+Volume Down doesn't help here. It opens our boot menu, and that is the part
+that's missing.
+
+We've tried installing the boot menu file this way, but only on an R1 that
+still worked, from before HiBy firmware 2.0. We haven't tried it on one that
+won't start, and we haven't tried HiBy's V2.0 file.
+
+Stuck? Write to hello@smallgapsstudio.com and say what the screen shows.
+
 ## If something goes wrong
 
 - **"GabagoolOS isn't on this card"**: the R1 can't find `.rockbox` at the top
@@ -91,8 +137,8 @@ You can delete the old folders later if you want the space back.
   a copy that didn't finish. Copy a fresh `.rockbox` from the zip, replacing
   the old one, then turn the R1 on again.
 - **"Cannot boot Rockbox!"**: the same as the first one, on an older boot menu.
-- Press any button on those screens to get the boot menu. HiBy Player always
-  works from there.
+- Press any button on those screens to get the boot menu. HiBy Player is in that
+  menu too.
 - **Anything else:** in GabagoolOS, **Settings > System > Bug reports > Make a
   bug report**, then send us the `gabagool-report-….txt` file from the top of the
   card in a [GitHub issue](https://github.com/SmallGaps/gabagoolOS/issues) or on
