@@ -60,12 +60,38 @@
 2. 按住音量减键开机，选择 **HiBy Player**，然后进入 **System > Firmware update > Via SD card**。
 3. 这样就会移除启动菜单。如果想腾出空间，可以删除 `.rockbox` 文件夹。你的音乐不会被改动。
 
+## 如果 R1 无法开机
+
+如果安装启动菜单时电池没电或存储卡出了问题，就可能出现这种情况。安装程序写入的是 R1 自身的存储，不是你的存储卡，所以音乐应该没事。
+
+**先等一等。** 安装过程看起来就像开机很慢，通常需要一分钟左右。让 R1 插着存储卡充电 20 分钟，期间不要按任何键。然后照常开机，等待 5 分钟。
+
+**还是没反应？** 按住电源键 15 秒关机。按住音量加键，再按电源键，并继续按住音量加键 10 秒。等待 5 分钟。如果启动菜单文件还在存储卡上，它会重新安装。
+
+**如果还不行，** 就在存储卡上放一个新文件。R1 无法开机时，电脑不能通过它读取存储卡，所以你需要读卡器，或者带卡槽的电脑或手机。
+
+1. 从[最新版本](https://github.com/SmallGaps/gabagoolOS/releases/latest)下载 `GabagoolOS-<version>-boot-menu.upt`。不是 zip，也不是 `.gbupdate` 文件。
+2. 按住电源键 15 秒，关闭 R1。取出存储卡，放进读卡器。
+3. 把文件复制到存储卡根目录，不要放进文件夹，并重命名为 `r1.upt`。如果已经有 `r1.upt`，就替换它。如果有 `update.upt`，把它移到某个文件夹里。
+4. 在电脑上推出存储卡，再放回 R1。
+5. 按住音量加键，再按电源键，并继续按住音量加键 10 秒。
+6. 5 分钟内不要动它。它会安装文件并自动开机。
+7. 恢复正常后，从存储卡根目录删除 `r1.upt`。
+
+**仍然无法开机？** 用 HiBy 官方固件重复第 2 到第 6 步。在 [HiBy 帮助中心](https://store.hiby.com/apps/help-center)打开 "HiBy R1 Firmware Download & Guidance"，选择 **V2.0**，不要选更旧的版本。这样会恢复 HiBy 播放器，并移除我们的启动菜单。GabagoolOS 和你的音乐仍会留在存储卡上。
+
+音量减键在这里没有用。它打开的是我们的启动菜单，而缺少的正是这一部分。
+
+我们试过用这种方法安装启动菜单文件，但只在一台仍能正常使用、出厂早于 HiBy 固件 2.0 的 R1 上试过。我们没有在无法开机的 R1 上试过，也没有试过 HiBy 的 V2.0 文件。
+
+还是解决不了？请写信到 hello@smallgapsstudio.com，告诉我们屏幕上显示什么。
+
 ## 遇到问题时
 
 - **“GabagoolOS isn't on this card”**（存储卡上没有 GabagoolOS）：R1 在存储卡根目录找不到 `.rockbox`。把它复制过去（第 1 步，记得先显示隐藏文件）。
 - **“GabagoolOS couldn't start”**（GabagoolOS 无法启动）：文件在，但已损坏，常常是因为复制没有完成。从压缩包里重新复制一份 `.rockbox`，替换旧的，然后重新开机。
 - **“Cannot boot Rockbox!”**：和第一种情况相同，只是出现在较旧的启动菜单上。
-- 在这些画面上按任意键即可进入启动菜单。从那里总能打开 HiBy Player。
+- 在这些画面上按任意键即可进入启动菜单。HiBy Player 也在这个菜单里。
 - **其他问题**：在 GabagoolOS 中进入**设置 > 系统 > 错误报告 > 生成错误报告**，然后把存储卡根目录下的 `gabagool-report-….txt` 文件通过 [GitHub issue](https://github.com/SmallGaps/gabagoolOS/issues) 或 [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/) 发给我们。
 
 ## 爱护你的存储卡（Look after your card）

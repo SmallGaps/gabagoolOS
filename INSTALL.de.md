@@ -91,6 +91,56 @@ Die alten Ordner kannst du später löschen, wenn du den Platz zurückhaben will
 3. Damit ist das Bootmenü weg. Lösche den Ordner `.rockbox`, wenn du den Platz
    zurückhaben willst. Deine Musik bleibt immer unangetastet.
 
+## Wenn dein R1 nicht mehr startet
+
+Das kann passieren, wenn der Akku oder die Karte ausgefallen ist, während das
+Bootmenü installiert wurde. Das Installationsprogramm schreibt in den Speicher
+des R1 und nicht auf deine Karte, deiner Musik sollte also nichts passiert sein.
+
+**Gib ihm zuerst Zeit.** Eine Installation sieht aus wie ein langsamer Start und
+dauert normalerweise etwa eine Minute. Lass den R1 mit eingelegter Karte 20
+Minuten am Ladegerät und drück nichts. Schalte ihn dann wie gewohnt ein und
+warte 5 Minuten.
+
+**Immer noch nichts?** Halte die Ein/Aus-Taste 15 Sekunden gedrückt, um ihn
+auszuschalten. Halte die Lauter-Taste gedrückt, drück die Ein/Aus-Taste und
+halte die Lauter-Taste noch 10 Sekunden. Warte 5 Minuten. Wenn die
+Bootmenü-Datei noch auf der Karte ist, wird sie so noch einmal installiert.
+
+**Wenn das nicht hilft,** leg eine frische Datei auf die Karte. Solange der R1
+nicht startet, kann der Computer die Karte nicht über ihn sehen. Du brauchst
+also einen Kartenleser oder einen Computer oder ein Handy mit Kartensteckplatz.
+
+1. Lade `GabagoolOS-<version>-boot-menu.upt` aus dem [neuesten
+   Release](https://github.com/SmallGaps/gabagoolOS/releases/latest) herunter.
+   Nicht das Zip und nicht die `.gbupdate`-Datei.
+2. Halte die Ein/Aus-Taste 15 Sekunden gedrückt, um den R1 auszuschalten. Nimm
+   die Karte heraus und steck sie in den Kartenleser.
+3. Kopiere die Datei ins Hauptverzeichnis der Karte, nicht in einen Ordner, und
+   benenne sie in `r1.upt` um. Gibt es schon eine `r1.upt`, ersetze sie. Gibt es
+   eine `update.upt`, verschieb sie in einen Ordner.
+4. Wirf die Karte aus und steck sie wieder in den R1.
+5. Halte die Lauter-Taste gedrückt, drück die Ein/Aus-Taste und halte die
+   Lauter-Taste noch 10 Sekunden.
+6. Lass ihn 5 Minuten in Ruhe. Er installiert die Datei und startet von selbst.
+7. Wenn er wieder läuft, lösche `r1.upt` aus dem Hauptverzeichnis der Karte.
+
+**Startet er immer noch nicht?** Mach die Schritte 2 bis 6 noch einmal mit HiBys
+eigener Firmware. Öffne im [Hilfecenter von
+HiBy](https://store.hiby.com/apps/help-center) "HiBy R1 Firmware Download &
+Guidance" und wähle **V2.0**, keine ältere. Damit kommt der HiBy Player zurück
+und unser Bootmenü ist weg. GabagoolOS und deine Musik bleiben auf der Karte.
+
+Die Leiser-Taste hilft hier nicht. Sie öffnet unser Bootmenü, und genau das
+fehlt.
+
+Wir haben die Bootmenü-Datei auf diesem Weg installiert, aber nur auf einem R1,
+der noch lief, aus der Zeit vor HiBys Firmware 2.0. Auf einem, der nicht mehr
+startet, haben wir es nicht ausprobiert, und HiBys V2.0-Datei auch nicht.
+
+Kommst du nicht weiter? Schreib an hello@smallgapsstudio.com und sag uns, was
+auf dem Bildschirm steht.
+
 ## Wenn etwas schiefgeht
 
 - **„GabagoolOS isn't on this card“** (GabagoolOS ist nicht auf dieser Karte):
@@ -103,7 +153,7 @@ Die alten Ordner kannst du später löschen, wenn du den Platz zurückhaben will
 - **„Cannot boot Rockbox!“**: dasselbe wie beim ersten, nur mit einem älteren
   Bootmenü.
 - Drück auf diesen Bildschirmen eine beliebige Taste, um ins Bootmenü zu kommen.
-  Von dort startet der HiBy Player immer.
+  Der HiBy Player steht auch in diesem Menü.
 - **Alles andere:** In GabagoolOS **Einstellungen > System > Fehlerberichte >
   Fehlerbericht erstellen**, dann schick uns die Datei
   `gabagool-report-….txt` aus dem Hauptverzeichnis der Karte in

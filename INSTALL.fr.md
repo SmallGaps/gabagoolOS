@@ -92,6 +92,59 @@ place.
 3. Le menu de démarrage est alors supprimé. Supprimez le dossier `.rockbox` si
    vous voulez récupérer la place. Votre musique n'est jamais touchée.
 
+## Si votre R1 ne démarre plus
+
+Cela peut arriver si la batterie ou la carte a lâché pendant l'installation du
+menu de démarrage. Le programme d'installation écrit dans la mémoire du R1, pas
+sur votre carte : votre musique ne devrait donc rien avoir.
+
+**D'abord, laissez-lui du temps.** Une installation ressemble à un démarrage
+lent et prend normalement une minute environ. Laissez le R1 en charge 20 minutes
+avec la carte dedans, sans appuyer sur rien. Allumez-le ensuite comme d'habitude
+et attendez 5 minutes.
+
+**Toujours rien ?** Maintenez la touche marche 15 secondes pour l'éteindre.
+Maintenez Volume haut, appuyez sur la touche marche et gardez Volume haut
+enfoncé 10 secondes. Attendez 5 minutes. Si le fichier du menu de démarrage est
+encore sur la carte, il est réinstallé.
+
+**Si cela ne suffit pas,** mettez un nouveau fichier sur la carte. Tant que le
+R1 ne démarre pas, l'ordinateur ne peut pas voir la carte à travers lui : il
+vous faut un lecteur de cartes, ou bien un ordinateur ou un téléphone avec un
+emplacement pour la carte.
+
+1. Téléchargez `GabagoolOS-<version>-boot-menu.upt` depuis la [dernière
+   version](https://github.com/SmallGaps/gabagoolOS/releases/latest). Pas le
+   zip, ni le fichier `.gbupdate`.
+2. Maintenez la touche marche 15 secondes pour éteindre le R1. Retirez la carte
+   et mettez-la dans le lecteur.
+3. Copiez le fichier à la racine de la carte, pas dans un dossier, et
+   renommez-le `r1.upt`. S'il y a déjà un `r1.upt`, remplacez-le. S'il y a un
+   `update.upt`, déplacez-le dans un dossier.
+4. Éjectez la carte et remettez-la dans le R1.
+5. Maintenez Volume haut, appuyez sur la touche marche et gardez Volume haut
+   enfoncé 10 secondes.
+6. N'y touchez pas pendant 5 minutes. Le R1 installe le fichier et démarre tout
+   seul.
+7. Quand il fonctionne à nouveau, supprimez `r1.upt` de la racine de la carte.
+
+**Il ne démarre toujours pas ?** Refaites les étapes 2 à 6 avec le firmware de
+HiBy. Dans le [centre d'aide HiBy](https://store.hiby.com/apps/help-center),
+ouvrez "HiBy R1 Firmware Download & Guidance" et choisissez **V2.0**, pas une
+version plus ancienne. Le lecteur HiBy revient et notre menu de démarrage est
+supprimé. GabagoolOS et votre musique restent sur la carte.
+
+Volume bas n'aide pas ici. Cette touche ouvre notre menu de démarrage, et c'est
+justement lui qui manque.
+
+Nous avons essayé d'installer ainsi le fichier du menu de démarrage, mais
+seulement sur un R1 qui marchait encore, d'avant le firmware HiBy 2.0. Nous ne
+l'avons pas essayé sur un R1 qui ne démarre plus, et nous n'avons pas essayé le
+fichier V2.0 de HiBy.
+
+Toujours bloqué ? Écrivez à hello@smallgapsstudio.com et dites-nous ce que
+l'écran affiche.
+
 ## En cas de problème
 
 - **« GabagoolOS isn't on this card »** (GabagoolOS n'est pas sur cette carte) :
@@ -103,7 +156,7 @@ place.
 - **« Cannot boot Rockbox! »** : la même chose que le premier, sur un menu de
   démarrage plus ancien.
 - Appuyez sur n'importe quel bouton sur ces écrans pour ouvrir le menu de
-  démarrage. Depuis celui-ci, HiBy Player fonctionne toujours.
+  démarrage. HiBy Player est aussi dans ce menu.
 - **Pour tout le reste :** dans GabagoolOS, **Réglages > Système > Rapports de
   bug > Créer un rapport de bug**, puis envoyez-nous le fichier
   `gabagool-report-….txt`, à la racine de la carte, dans une

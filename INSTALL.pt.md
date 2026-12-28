@@ -89,6 +89,55 @@ Você pode apagar as pastas antigas depois, se quiser o espaço de volta.
 3. Isso remove o menu de inicialização. Apague a pasta `.rockbox` se quiser o
    espaço de volta. Suas músicas nunca são mexidas.
 
+## Se o seu R1 não ligar mais
+
+Isso pode acontecer se a bateria ou o cartão falhou durante a instalação do menu
+de inicialização. O instalador grava na memória do próprio R1, não no cartão,
+então suas músicas devem estar bem.
+
+**Primeiro, dê um tempo a ele.** Uma instalação parece uma inicialização lenta e
+normalmente leva cerca de um minuto. Deixe o R1 carregando por 20 minutos com o
+cartão dentro e não aperte nada. Depois ligue como sempre e espere 5 minutos.
+
+**Ainda nada?** Segure o botão liga/desliga por 15 segundos para desligar.
+Segure Aumentar volume, aperte o botão liga/desliga e continue segurando
+Aumentar volume por 10 segundos. Espere 5 minutos. Se o arquivo do menu de
+inicialização ainda estiver no cartão, ele é instalado de novo.
+
+**Se isso não ajudar,** coloque um arquivo novo no cartão. Enquanto o R1 não
+liga, o computador não consegue ver o cartão por ele, então você precisa de um
+leitor de cartões, ou de um computador ou celular com entrada para o cartão.
+
+1. Baixe `GabagoolOS-<version>-boot-menu.upt` da [versão mais
+   recente](https://github.com/SmallGaps/gabagoolOS/releases/latest). Não é o
+   zip nem o arquivo `.gbupdate`.
+2. Segure o botão liga/desliga por 15 segundos para desligar o R1. Tire o cartão
+   e coloque no leitor.
+3. Copie o arquivo para a raiz do cartão, não dentro de uma pasta, e renomeie
+   para `r1.upt`. Se já houver um `r1.upt`, substitua. Se houver um
+   `update.upt`, mova para uma pasta.
+4. Ejete o cartão e coloque de volta no R1.
+5. Segure Aumentar volume, aperte o botão liga/desliga e continue segurando
+   Aumentar volume por 10 segundos.
+6. Não mexa nele por 5 minutos. Ele instala o arquivo e liga sozinho.
+7. Quando ele voltar, apague `r1.upt` da raiz do cartão.
+
+**Continua sem ligar?** Repita os passos 2 a 6 com o firmware da própria HiBy.
+Na [central de ajuda da HiBy](https://store.hiby.com/apps/help-center), abra
+"HiBy R1 Firmware Download & Guidance" e escolha **V2.0**, não uma versão mais
+antiga. Isso traz de volta o player da HiBy e remove o nosso menu de
+inicialização. O GabagoolOS e suas músicas continuam no cartão.
+
+Diminuir volume não ajuda aqui. Esse botão abre o nosso menu de inicialização, e
+é justamente ele que está faltando.
+
+Já testamos instalar o arquivo do menu de inicialização desse jeito, mas só em
+um R1 que ainda funcionava, anterior ao firmware 2.0 da HiBy. Não testamos em um
+que não liga, nem testamos o arquivo V2.0 da HiBy.
+
+Não deu certo? Escreva para hello@smallgapsstudio.com e conte o que aparece na
+tela.
+
 ## Se algo der errado
 
 - **"GabagoolOS isn't on this card"** (o GabagoolOS não está neste cartão): o R1
@@ -100,8 +149,8 @@ Você pode apagar as pastas antigas depois, se quiser o espaço de volta.
   de novo.
 - **"Cannot boot Rockbox!"**: o mesmo que o primeiro, em um menu de
   inicialização mais antigo.
-- Aperte qualquer botão nessas telas para abrir o menu de inicialização. De lá, o
-  HiBy Player sempre funciona.
+- Aperte qualquer botão nessas telas para abrir o menu de inicialização. O HiBy
+  Player também está nesse menu.
 - **Qualquer outra coisa:** no GabagoolOS, **Ajustes > Sistema > Relatos de
   erros > Criar um relatório de erro**, depois mande para a gente o arquivo
   `gabagool-report-….txt`, que fica na raiz do cartão, em uma
