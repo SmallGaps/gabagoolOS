@@ -64,11 +64,12 @@ Listo. Ahora el R1 arranca en GabagoolOS. Para arrancar el reproductor de HiBy,
 
 ## Actualizar más adelante
 
-Conéctate al Wi-Fi y ve a **Ajustes > Actualización de software > Buscar
-actualizaciones**. El reproductor descarga la actualización, la comprueba y te
-pide reiniciar. Tus ajustes, tu música, tus listas y tus partidas guardadas no se
-tocan nunca. **Versión anterior**, en la misma pantalla, te devuelve a la versión
-de antes.
+Conéctate al Wi-Fi y ve a **Ajustes > Sistema > Actualización de software >
+Buscar actualizaciones**. En la 1.6.5 y anteriores está en **Ajustes >
+Actualización de software**. El reproductor descarga la actualización, la
+comprueba y te pide reiniciar. Tus ajustes, tu música, tus listas y tus partidas
+guardadas no se tocan nunca. **Versión anterior**, en la misma pantalla, te
+devuelve a la versión de antes.
 
 ## Si vienes de otro firmware personalizado
 

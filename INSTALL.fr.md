@@ -64,11 +64,12 @@ C'est fait. Le R1 démarre maintenant sur GabagoolOS. Pour lancer le lecteur HiB
 
 ## Mettre à jour plus tard
 
-Connectez-vous au Wi-Fi, puis **Réglages > Mise à jour logicielle > Rechercher
-des mises à jour**. Le lecteur télécharge la mise à jour, la vérifie et propose
-de redémarrer. Vos réglages, votre musique, vos playlists et vos sauvegardes ne
-sont jamais touchés. **Version précédente**, sur le même écran, vous ramène à la
-version d'avant.
+Connectez-vous au Wi-Fi, puis **Réglages > Système > Mise à jour logicielle >
+Rechercher des mises à jour**. Jusqu'à la version 1.6.5, c'est dans **Réglages >
+Mise à jour logicielle**. Le lecteur télécharge la mise à jour, la vérifie et
+propose de redémarrer. Vos réglages, votre musique, vos playlists et vos
+sauvegardes ne sont jamais touchés. **Version précédente**, sur le même écran,
+vous ramène à la version d'avant.
 
 ## Si vous venez d'un autre firmware personnalisé
 

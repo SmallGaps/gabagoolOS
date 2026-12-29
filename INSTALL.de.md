@@ -65,10 +65,12 @@ starten, **halte beim Einschalten die Leiser-Taste gedrückt**.
 
 ## Später aktualisieren
 
-Verbinde dich mit dem WLAN, dann **Einstellungen > Softwareupdate > Nach Updates
-suchen**. Der Player lädt das Update, prüft es und fragt, ob er neu starten
-soll. Deine Einstellungen, Musik, Playlists und Spielstände bleiben immer
-unangetastet. Mit **Vorherige Version** auf demselben Bildschirm gehst du zurück.
+Verbinde dich mit dem WLAN, dann **Einstellungen > System > Softwareupdate >
+Nach Updates suchen**. Bis Version 1.6.5 findest du es unter **Einstellungen >
+Softwareupdate**. Der Player lädt das Update, prüft es und fragt, ob er neu
+starten soll. Deine Einstellungen, Musik, Playlists und Spielstände bleiben
+immer unangetastet. Mit **Vorherige Version** auf demselben Bildschirm gehst du
+zurück.
 
 ## Wenn du von einer anderen Custom-Firmware kommst
 

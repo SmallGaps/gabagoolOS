@@ -71,7 +71,7 @@ even Doom and Game Boy. Not your thing? Hide them with one tap.
 
 New in 1.2: the Arcade held sideways, a smoother Snake and steadier
 Bluetooth. And from 1.2.4 on, new versions arrive over Wi-Fi: Settings >
-Software update > Check for updates.
+System > Software update > Check for updates.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/case-new-dark.png">

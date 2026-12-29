@@ -58,10 +58,10 @@ Done. The R1 now starts in GabagoolOS. To start the HiBy player instead,
 
 ## Updating later
 
-Join Wi-Fi, then **Settings > Software update > Check for updates**. The player
-downloads the update, checks it and asks to restart. Your settings, music,
-playlists and saves are never touched. **Previous version** on the same screen
-takes you back.
+Join Wi-Fi, then **Settings > System > Software update > Check for updates**. On
+1.6.5 and older it's **Settings > Software update**. The player downloads the
+update, checks it and asks to restart. Your settings, music, playlists and saves
+are never touched. **Previous version** on the same screen takes you back.
 
 ## Coming from another custom firmware
 

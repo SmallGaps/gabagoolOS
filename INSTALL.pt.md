@@ -64,8 +64,9 @@ Diminuir volume enquanto liga o aparelho**.
 
 ## Para atualizar depois
 
-Conecte-se ao Wi-Fi e vá em **Ajustes > Atualização de software > Verificar
-atualizações**. O player baixa a atualização, verifica e pede para reiniciar.
+Conecte-se ao Wi-Fi e vá em **Ajustes > Sistema > Atualização de software >
+Verificar atualizações**. Na 1.6.5 e anteriores, fica em **Ajustes > Atualização
+de software**. O player baixa a atualização, verifica e pede para reiniciar.
 Seus ajustes, músicas, playlists e jogos salvos nunca são mexidos. **Versão
 anterior**, na mesma tela, leva você de volta.
 
