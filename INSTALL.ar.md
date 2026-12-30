@@ -4,6 +4,9 @@
 
 # تثبيت GabagoolOS على HiBy R1
 
+أسهل طريقة هي [صفحة التثبيت](https://smallgapsstudio.com/gabagoolos/install/) (بالإنجليزية): وصّل R1، واختر بطاقته، ثم اضغط
+Install، من Chrome أو Edge على الحاسوب. هذا الدليل لمن يريد التثبيت يدويًا.
+
 يستغرق الأمر نحو عشر دقائق. ستحتاج إلى جهاز R1 وكابل USB الخاص به وحاسوب،
 والملفين من [أحدث إصدار](https://github.com/SmallGaps/gabagoolOS/releases/latest):
 

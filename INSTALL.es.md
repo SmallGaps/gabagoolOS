@@ -2,6 +2,10 @@
 
 # Instalar GabagoolOS en el HiBy R1
 
+Lo más fácil es la [página de instalación](https://smallgapsstudio.com/gabagoolos/install/) (en inglés): conecta el R1, elige
+su tarjeta y pulsa Install, con Chrome o Edge en un ordenador. Esta guía es para
+hacerlo a mano.
+
 Unos diez minutos. Necesitas el R1, su cable USB, un ordenador y los dos archivos
 de la [última versión](https://github.com/SmallGaps/gabagoolOS/releases/latest):
 

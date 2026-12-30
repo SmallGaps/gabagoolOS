@@ -2,6 +2,8 @@
 
 # HiBy R1にGabagoolOSをインストールする
 
+いちばん簡単な方法は[インストールページ](https://smallgapsstudio.com/gabagoolos/install/)（英語）です。パソコンのChromeかEdgeで開き、R1を接続し、カードを選んでInstallを押します。このガイドは手動でインストールする方法です。
+
 所要時間は約10分です。R1、付属のUSBケーブル、コンピュータ、そして[最新リリース](https://github.com/SmallGaps/gabagoolOS/releases/latest)の2つのファイルを用意してください。
 
 - `GabagoolOS-<version>-HiBy-R1.zip`：プレーヤー本体です。SDカードに入れて使います。

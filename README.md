@@ -108,24 +108,21 @@ We test every screen so you don't run into anything weird.
 
 ## no funny business
 
-Three steps, about ten minutes. Back up your card first, just in case.
+**[Install it from your browser](https://smallgapsstudio.com/gabagoolos/install/)**, with Chrome or Edge on a computer.
+There's no file to find, unzip or rename. Back up your card first, just in case.
 
-1. **Download** `GabagoolOS-1.6-HiBy-R1.zip` and `GabagoolOS-1.6-boot-menu.upt`
-   from the [latest release](https://github.com/SmallGaps/gabagoolOS/releases/latest).
-   Not "Source code" or `source.tar.gz`, and not the `.gbupdate`: that one is
-   for updating a player that already runs GabagoolOS.
-2. **Copy them to your card.** Unzip the zip onto the card. Put the `.upt` file
-   on the card too, and rename it `r1.upt`. The card must end up with a
-   `.rockbox` folder at its top. Its name starts with a dot, so computers hide
-   it. On a Mac the unzipped folder looks empty until you press
-   Cmd + Shift + . (the period key). On Chromebooks, Windows and Linux, turn
-   on showing hidden files. Check `.rockbox` is on the card, or the R1 says
-   “Cannot boot Rockbox!”.
-3. **On the R1,** go to System > Firmware update > Via SD card.
+1. **Plug in the R1** and open the [install page](https://smallgapsstudio.com/gabagoolos/install/).
+2. **Choose its card and press Install.** Your music and settings stay where
+   they are.
+3. **On the R1,** go to System > Firmware update > Via SD card. That's only for
+   the first time.
 
 Done! Your R1 now starts in GabagoolOS. Want the HiBy software instead?
-**Hold Volume Down while you turn it on.** Stuck? The [install guide](INSTALL.md)
-covers every computer, HiBy 2.0 and going back to stock.
+**Hold Volume Down while you turn it on.**
+
+Another browser? The install page has one line to paste instead. Rather do it by
+hand, or stuck? The [install guide](INSTALL.md) covers every computer, HiBy 2.0
+and going back to stock.
 
 ### changed your mind? forget about it
 
