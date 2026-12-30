@@ -65,7 +65,8 @@ Das Bootmenü ist HiBys eigene Firmware 2.0 mit einem kleinen Menü dazu. War de
 R1 auf 1.6, kommt sein HiBy-Player damit auch auf 2.0. Das ist so gewollt.
 
 Fertig. Der R1 startet jetzt in GabagoolOS. Um stattdessen den HiBy-Player zu
-starten, **halte beim Einschalten die Leiser-Taste gedrückt**.
+starten, öffne in GabagoolOS **Einstellungen > System > Erweitert > Startmenü**
+und tippe auf **Neu starten zum Dual-Boot**.
 
 ## Später aktualisieren
 
@@ -92,8 +93,9 @@ Die alten Ordner kannst du später löschen, wenn du den Platz zurückhaben will
 
 1. Kopiere HiBys offizielle Firmware-Datei als `r1.upt` ins Hauptverzeichnis der
    Karte (verschiebe vorher alle anderen `.upt`-Dateien).
-2. Halte die Leiser-Taste gedrückt, während du den R1 einschaltest, wähle **HiBy
-   Player** und dann **System > Firmware update > Via SD card**.
+2. Öffne in GabagoolOS **Einstellungen > System > Erweitert > Startmenü** und
+   tippe auf **Neu starten zum Dual-Boot**. Wähle **HiBy Player** und dann
+   **System > Firmware update > Via SD card**.
 3. Damit ist das Bootmenü weg. Lösche den Ordner `.rockbox`, wenn du den Platz
    zurückhaben willst. Deine Musik bleibt immer unangetastet.
 

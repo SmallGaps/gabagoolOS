@@ -64,7 +64,8 @@ plus. Si votre R1 était en 1.6, son lecteur HiBy passe aussi en 2.0. C'est
 normal.
 
 C'est fait. Le R1 démarre maintenant sur GabagoolOS. Pour lancer le lecteur HiBy
-à la place, **maintenez Volume bas pendant que vous l'allumez**.
+à la place, ouvrez **Réglages > Système > Avancé > Menu de démarrage** dans
+GabagoolOS et touchez **Redémarrer sur l'écran de choix**.
 
 ## Mettre à jour plus tard
 
@@ -92,8 +93,9 @@ place.
 
 1. Copiez le fichier du firmware officiel HiBy à la racine de la carte sous le
    nom `r1.upt` (retirez d'abord tout autre `.upt`).
-2. Maintenez Volume bas pendant que vous allumez le R1, choisissez **HiBy
-   Player**, puis **System > Firmware update > Via SD card**.
+2. Dans GabagoolOS, ouvrez **Réglages > Système > Avancé > Menu de démarrage** et
+   touchez **Redémarrer sur l'écran de choix**. Choisissez **HiBy Player**, puis
+   **System > Firmware update > Via SD card**.
 3. Le menu de démarrage est alors supprimé. Supprimez le dossier `.rockbox` si
    vous voulez récupérer la place. Votre musique n'est jamais touchée.
 

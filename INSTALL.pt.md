@@ -63,8 +63,9 @@ O menu de inicialização é o próprio firmware 2.0 da HiBy com um pequeno menu
 mais. Se o seu R1 estava na 1.6, o player da HiBy dele também passa para a 2.0.
 Isso é normal.
 
-Pronto. Agora o R1 inicia no GabagoolOS. Para abrir o player da HiBy, **segure
-Diminuir volume enquanto liga o aparelho**.
+Pronto. Agora o R1 inicia no GabagoolOS. Para abrir o player da HiBy, vá em
+**Ajustes > Sistema > Avançado > Menu de início** no GabagoolOS e toque em
+**Reiniciar no dual boot**.
 
 ## Para atualizar depois
 
@@ -89,8 +90,9 @@ Você pode apagar as pastas antigas depois, se quiser o espaço de volta.
 
 1. Copie o arquivo oficial do firmware da HiBy para a raiz do cartão com o nome
    `r1.upt` (antes, tire qualquer outro `.upt`).
-2. Segure Diminuir volume enquanto liga o R1, escolha **HiBy Player** e depois
-   **System > Firmware update > Via SD card**.
+2. No GabagoolOS, vá em **Ajustes > Sistema > Avançado > Menu de início** e toque
+   em **Reiniciar no dual boot**. Escolha **HiBy Player** e depois **System >
+   Firmware update > Via SD card**.
 3. Isso remove o menu de inicialização. Apague a pasta `.rockbox` se quiser o
    espaço de volta. Suas músicas nunca são mexidas.
 

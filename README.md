@@ -118,7 +118,7 @@ There's no file to find, unzip or rename. Back up your card first, just in case.
    the first time.
 
 Done! Your R1 now starts in GabagoolOS. Want the HiBy software instead?
-**Hold Volume Down while you turn it on.**
+**Open Settings > System > Advanced > Start menu.**
 
 Another browser? The install page has one line to paste instead. Rather do it by
 hand, or stuck? The [install guide](INSTALL.md) covers every computer, HiBy 2.0
@@ -126,9 +126,10 @@ and going back to stock.
 
 ### changed your mind? forget about it
 
-No hard feelings. Copy HiBy's own firmware to your card as `r1.upt`, hold
-Volume Down while you turn the R1 on, and run the update from the HiBy menu.
-Delete the `.rockbox` folder if you want the space back. Your music stays put.
+No hard feelings. Copy HiBy's own firmware to your card as `r1.upt`. Open
+Settings > System > Advanced > Start menu to restart into the HiBy player, and
+run the update from the HiBy menu. Delete the `.rockbox` folder if you want the
+space back. Your music stays put.
 
 ## you got questions?
 
@@ -155,9 +156,10 @@ back. Just keep HiBy's firmware file somewhere safe, like with any update.
 <summary><b>How do I go back to the original?</b></summary>
 <br>
 
-Copy HiBy's own firmware to your card as `r1.upt`, hold Volume Down while you
-turn the R1 on, and run the update from the HiBy menu. Delete the `.rockbox`
-folder if you want the space back. No hard feelings.
+Copy HiBy's own firmware to your card as `r1.upt`. Open Settings > System >
+Advanced > Start menu to restart into the HiBy player, and run the update from
+the HiBy menu. Delete the `.rockbox` folder if you want the space back. No hard
+feelings.
 </details>
 
 <details>

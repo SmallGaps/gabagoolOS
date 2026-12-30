@@ -57,8 +57,9 @@ it to the top of the card by themselves. Nothing is deleted.
 The boot menu is HiBy's own firmware 2.0 with a small menu added. If your R1
 was on 1.6, this moves its HiBy player to 2.0 as well. That's expected.
 
-Done. The R1 now starts in GabagoolOS. To start the HiBy player instead,
-**hold Volume Down while you turn it on**.
+Done. The R1 now starts in GabagoolOS. To start the HiBy player instead, open
+**Settings > System > Advanced > Start menu** in GabagoolOS and tap **Restart to
+dual boot**.
 
 ## Updating later
 
@@ -82,8 +83,9 @@ You can delete the old folders later if you want the space back.
 
 1. Copy HiBy's official firmware file to the top of the card as `r1.upt`
    (move any other `.upt` off first).
-2. Hold Volume Down while you turn the R1 on, choose **HiBy Player**, then
-   **System > Firmware update > Via SD card**.
+2. In GabagoolOS, open **Settings > System > Advanced > Start menu** and tap
+   **Restart to dual boot**. Choose **HiBy Player**, then **System > Firmware
+   update > Via SD card**.
 3. That removes the boot menu. Delete the `.rockbox` folder if you want the
    space back. Your music is never touched.
 
