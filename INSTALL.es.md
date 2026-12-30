@@ -146,9 +146,13 @@ pantalla.
   R1 no encuentra `.rockbox` en la raíz de la tarjeta. Cópiala ahí (paso 1, con
   los archivos ocultos visibles).
 - **«GabagoolOS couldn't start»** (GabagoolOS no pudo arrancar): los archivos
-  están, pero dañados, muchas veces por una copia que no terminó. Copia una
-  `.rockbox` nueva desde el zip, reemplazando la antigua, y vuelve a encender el
-  R1.
+  están, pero dañados, muchas veces por una copia que no terminó. Copia otra vez
+  `.rockbox` desde el zip y combina las carpetas, como al actualizar
+  (paso 1). En un Mac, no elijas **Reemplazar**: borra tus ajustes y tus partidas
+  guardadas. ¿No aparece **Combinar**, o sigue sin arrancar? Cambia el nombre de
+  la `.rockbox` de la tarjeta a `rockbox-old` y copia después la nueva.
+  GabagoolOS arranca como recién instalado, y tus ajustes y partidas de antes se
+  quedan en `rockbox-old`.
 - **«Cannot boot Rockbox!»**: lo mismo que el primero, en un menú de arranque más
   antiguo.
 - Pulsa cualquier botón en esas pantallas para ir al menú de arranque. HiBy

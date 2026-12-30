@@ -146,8 +146,12 @@ tela.
   os arquivos ocultos aparecendo).
 - **"GabagoolOS couldn't start"** (o GabagoolOS não conseguiu iniciar): os
   arquivos estão lá, mas corrompidos, muitas vezes por uma cópia que não
-  terminou. Copie uma `.rockbox` nova do zip, substituindo a antiga, e ligue o R1
-  de novo.
+  terminou. Copie `.rockbox` do zip outra vez e mescle as pastas, como na
+  atualização do passo 1. No Mac, não escolha **Substituir**: isso apaga seus
+  ajustes e jogos salvos. O botão **Mesclar** não aparece, ou ainda não inicia?
+  Renomeie a `.rockbox` do cartão para `rockbox-old` e depois copie a nova. O
+  GabagoolOS inicia como novo, e seus ajustes e jogos salvos antigos ficam em
+  `rockbox-old`.
 - **"Cannot boot Rockbox!"**: o mesmo que o primeiro, em um menu de
   inicialização mais antigo.
 - Aperte qualquer botão nessas telas para abrir o menu de inicialização. O HiBy

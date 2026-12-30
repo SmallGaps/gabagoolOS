@@ -89,7 +89,7 @@
 ## 遇到问题时
 
 - **“GabagoolOS isn't on this card”**（存储卡上没有 GabagoolOS）：R1 在存储卡根目录找不到 `.rockbox`。把它复制过去（第 1 步，记得先显示隐藏文件）。
-- **“GabagoolOS couldn't start”**（GabagoolOS 无法启动）：文件在，但已损坏，常常是因为复制没有完成。从压缩包里重新复制一份 `.rockbox`，替换旧的，然后重新开机。
+- **“GabagoolOS couldn't start”**（GabagoolOS 无法启动）：文件在，但已损坏，常常是因为复制没有完成。从压缩包里重新复制 `.rockbox`，并像第 1 步更新时那样合并。在 Mac 上不要选择**替换**，那会删除你的设置和游戏存档。没有出现**合并**按钮，或者仍然无法启动？先把存储卡上的 `.rockbox` 改名为 `rockbox-old`，再复制新的。GabagoolOS 会像全新安装一样启动，你原来的设置和存档仍保留在 `rockbox-old` 里。
 - **“Cannot boot Rockbox!”**：和第一种情况相同，只是出现在较旧的启动菜单上。
 - 在这些画面上按任意键即可进入启动菜单。HiBy Player 也在这个菜单里。
 - **其他问题**：在 GabagoolOS 中进入**设置 > 系统 > 错误报告 > 生成错误报告**，然后把存储卡根目录下的 `gabagool-report-….txt` 文件通过 [GitHub issue](https://github.com/SmallGaps/gabagoolOS/issues) 或 [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/) 发给我们。

@@ -89,7 +89,7 @@ Wi-Fiに接続して、**設定 > システム > ソフトウェアアップデ�
 ## うまくいかないときは
 
 - **「GabagoolOS isn't on this card」**（このカードにGabagoolOSがありません）：R1がカード直下に`.rockbox`を見つけられない状態です。そこにコピーしてください（手順1、隠しファイルを表示した状態で）。
-- **「GabagoolOS couldn't start」**（GabagoolOSを起動できませんでした）：ファイルはあるものの壊れています。コピーが途中で終わったことがよくある原因です。zipから新しい`.rockbox`をコピーして古いものを置き換え、もう一度R1の電源を入れてください。
+- **「GabagoolOS couldn't start」**（GabagoolOSを起動できませんでした）：ファイルはあるものの壊れています。コピーが途中で終わったことがよくある原因です。手順1のアップデートと同じように、zipから`.rockbox`をもう一度コピーして結合してください。Macでは**置き換える**を選ばないでください。設定やセーブデータが削除されます。**結合**ボタンが出ない場合や、それでも起動しない場合は、カードの`.rockbox`の名前を`rockbox-old`に変えてから、新しいものをコピーしてください。GabagoolOSは初期状態で起動し、以前の設定やセーブデータは`rockbox-old`に残ります。
 - **「Cannot boot Rockbox!」**：1つ目と同じ状態で、古いブートメニューでの表示です。
 - これらの画面でどれかボタンを押すと、ブートメニューが開きます。HiBy Playerもそのメニューにあります。
 - **そのほかの問題**：GabagoolOSで**設定 > システム > 不具合の報告 > バグレポートを作成**を選び、カード直下にできる`gabagool-report-….txt`を[GitHubのissue](https://github.com/SmallGaps/gabagoolOS/issues)か[r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/)で送ってください。

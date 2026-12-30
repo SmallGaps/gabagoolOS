@@ -153,7 +153,12 @@ l'écran affiche.
   (étape 1, avec les fichiers masqués affichés).
 - **« GabagoolOS couldn't start »** (GabagoolOS n'a pas pu démarrer) : les
   fichiers sont là mais abîmés, souvent à cause d'une copie interrompue. Copiez
-  un `.rockbox` neuf depuis le zip en remplaçant l'ancien, puis rallumez le R1.
+  à nouveau `.rockbox` depuis le zip et fusionnez, comme pour une mise à jour à
+  l'étape 1. Sur Mac, ne choisissez pas **Remplacer** : cela supprime vos
+  réglages et vos sauvegardes. Pas de bouton **Fusionner**, ou toujours pas de
+  démarrage ? Renommez le `.rockbox` de la carte en `rockbox-old`, puis copiez le
+  nouveau. GabagoolOS démarre comme neuf, et vos anciens réglages et sauvegardes
+  restent dans `rockbox-old`.
 - **« Cannot boot Rockbox! »** : la même chose que le premier, sur un menu de
   démarrage plus ancien.
 - Appuyez sur n'importe quel bouton sur ces écrans pour ouvrir le menu de

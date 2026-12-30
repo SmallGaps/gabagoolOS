@@ -134,8 +134,11 @@ Stuck? Write to hello@smallgapsstudio.com and say what the screen shows.
 - **"GabagoolOS isn't on this card"**: the R1 can't find `.rockbox` at the top
   of the card. Copy it there (step 1, with hidden files showing).
 - **"GabagoolOS couldn't start"**: the files are there but broken, often from
-  a copy that didn't finish. Copy a fresh `.rockbox` from the zip, replacing
-  the old one, then turn the R1 on again.
+  a copy that didn't finish. Copy `.rockbox` from the zip again and merge, as
+  for an update in step 1. On a Mac, don't choose **Replace**: it deletes your
+  settings and saves. No **Merge** button, or it still won't start? Rename the
+  `.rockbox` on the card to `rockbox-old`, then copy the fresh one. GabagoolOS
+  starts as new, and your old settings and saves stay in `rockbox-old`.
 - **"Cannot boot Rockbox!"**: the same as the first one, on an older boot menu.
 - Press any button on those screens to get the boot menu. HiBy Player is in that
   menu too.

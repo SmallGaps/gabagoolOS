@@ -150,8 +150,12 @@ auf dem Bildschirm steht.
   Ordner dorthin (Schritt 1, mit eingeblendeten versteckten Dateien).
 - **„GabagoolOS couldn't start“** (GabagoolOS konnte nicht starten): Die Dateien
   sind da, aber beschädigt, oft durch einen abgebrochenen Kopiervorgang. Kopiere
-  einen frischen `.rockbox`-Ordner aus dem Zip, ersetze damit den alten und
-  schalte den R1 wieder ein.
+  `.rockbox` noch einmal aus dem Zip und führe die Ordner zusammen, wie beim
+  Update in Schritt 1. Wähle am Mac nicht **Ersetzen**: Das löscht deine
+  Einstellungen und Spielstände. **Zusammenführen** erscheint nicht, oder es
+  startet immer noch nicht? Benenne `.rockbox` auf der Karte in `rockbox-old` um
+  und kopiere dann den frischen Ordner. GabagoolOS startet wie neu, und deine
+  alten Einstellungen und Spielstände bleiben in `rockbox-old`.
 - **„Cannot boot Rockbox!“**: dasselbe wie beim ersten, nur mit einem älteren
   Bootmenü.
 - Drück auf diesen Bildschirmen eine beliebige Taste, um ins Bootmenü zu kommen.
