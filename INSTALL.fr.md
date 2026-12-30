@@ -61,7 +61,8 @@ supprimé.
 
 Le menu de démarrage est le firmware 2.0 de HiBy lui-même, avec un petit menu en
 plus. Si votre R1 était en 1.6, son lecteur HiBy passe aussi en 2.0. C'est
-normal.
+normal. Si votre R1 est en 2.1, il revient en 2.0. Si la 2.1 a réglé un problème
+d'écran, de Wi-Fi ou de Bluetooth chez vous, attendez notre version pour la 2.1.
 
 C'est fait. Le R1 démarre maintenant sur GabagoolOS. Pour lancer le lecteur HiBy
 à la place, ouvrez **Réglages > Système > Avancé > Menu de démarrage** dans
@@ -137,17 +138,20 @@ emplacement pour la carte.
 
 **Il ne démarre toujours pas ?** Refaites les étapes 2 à 6 avec le firmware de
 HiBy. Dans le [centre d'aide HiBy](https://store.hiby.com/apps/help-center),
-ouvrez "HiBy R1 Firmware Download & Guidance" et choisissez **V2.0**, pas une
-version plus ancienne. Le lecteur HiBy revient et notre menu de démarrage est
-supprimé. GabagoolOS et votre musique restent sur la carte.
+ouvrez "HiBy R1 Firmware Download & Guidance". Si votre R1 était en HiBy 2.1
+avant l'installation de notre menu de démarrage, choisissez **V2.1**. Sinon,
+choisissez **V2.0**, pas une version plus ancienne. Le lecteur HiBy revient et
+notre menu de démarrage est supprimé. GabagoolOS et votre musique restent sur la
+carte. Quand le lecteur HiBy s'ouvre, laissez le R1 allumé une minute avant de
+l'éteindre.
 
 Volume bas ne sert à rien ici. Cette touche ouvre notre menu de démarrage, et
 c'est justement lui qui manque.
 
 Nous avons essayé d'installer ainsi le fichier du menu de démarrage, mais
 seulement sur un R1 qui marchait encore, d'avant le firmware HiBy 2.0. Nous ne
-l'avons pas essayé sur un R1 qui ne démarre plus, et nous n'avons pas essayé le
-fichier V2.0 de HiBy.
+l'avons pas essayé sur un R1 qui ne démarre plus, et nous n'avons pas essayé les
+fichiers V2.0 et V2.1 de HiBy.
 
 Toujours bloqué ? Écrivez à hello@smallgapsstudio.com et dites-nous ce que
 l'écran affiche.
@@ -165,6 +169,13 @@ l'écran affiche.
   démarrage ? Renommez le `.rockbox` de la carte en `rockbox-old`, puis copiez le
   nouveau. GabagoolOS démarre comme neuf, et vos anciens réglages et sauvegardes
   restent dans `rockbox-old`.
+- **Il reste sur l'image de démarrage** : un fichier de la carte est peut-être
+  abîmé. Maintenez la touche marche jusqu'à ce que l'écran s'éteigne, sortez la
+  carte et mettez-la dans un lecteur de cartes sur votre ordinateur. Ouvrez la
+  [page d'installation](https://smallgapsstudio.com/gabagoolos/install/) dans
+  Chrome ou Edge, choisissez la carte et cliquez sur le bouton. La page vérifie
+  chaque fichier et remplace ceux qui sont abîmés. Vos réglages, thèmes,
+  historique et playlists restent.
 - **« Cannot boot Rockbox! »** : la même chose que le premier, sur un menu de
   démarrage plus ancien.
 - Appuyez sur n'importe quel bouton sur ces écrans pour ouvrir le menu de

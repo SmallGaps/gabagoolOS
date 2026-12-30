@@ -61,7 +61,8 @@ nada.
 
 El menú de arranque es el propio firmware 2.0 de HiBy con un pequeño menú
 añadido. Si tu R1 tenía la 1.6, su reproductor de HiBy también pasa a la 2.0. Es
-lo esperado.
+lo esperado. Si tu R1 tiene la 2.1, vuelve a la 2.0. Si la 2.1 te arregló la
+pantalla, el Wi-Fi o el Bluetooth, espera a nuestra versión para la 2.1.
 
 Listo. Ahora el R1 arranca en GabagoolOS. Para arrancar el reproductor de HiBy,
 ve en GabagoolOS a **Ajustes > Sistema > Avanzado > Menú de inicio** y toca
@@ -132,16 +133,18 @@ un lector de tarjetas, o un ordenador o móvil con ranura para la tarjeta.
 
 **¿Todavía no arranca?** Repite los pasos 2 a 6 con el firmware oficial de HiBy.
 En el [centro de ayuda de HiBy](https://store.hiby.com/apps/help-center), abre
-"HiBy R1 Firmware Download & Guidance" y elige **V2.0**, no una versión
-anterior. Así vuelve el reproductor de HiBy y se quita nuestro menú de arranque.
-GabagoolOS y tu música se quedan en la tarjeta.
+"HiBy R1 Firmware Download & Guidance". Si tu R1 tenía HiBy 2.1 antes de
+instalar nuestro menú de arranque, elige **V2.1**. Si no, elige **V2.0**, no una
+versión anterior. Así vuelve el reproductor de HiBy y se quita nuestro menú de
+arranque. GabagoolOS y tu música se quedan en la tarjeta. Cuando se abra el
+reproductor de HiBy, deja el R1 encendido un minuto antes de apagarlo.
 
 El botón Bajar volumen no sirve aquí. Ese botón abre nuestro menú de arranque,
 que es justo la parte que falta.
 
 Hemos probado a instalar así el archivo del menú de arranque, pero solo en un R1
 que todavía funcionaba, anterior al firmware 2.0 de HiBy. No lo hemos probado en
-uno que no arranca, ni hemos probado el archivo V2.0 de HiBy.
+uno que no arranca, ni hemos probado los archivos V2.0 y V2.1 de HiBy.
 
 ¿Sigue sin funcionar? Escribe a hello@smallgapsstudio.com y dinos qué muestra la
 pantalla.
@@ -159,6 +162,13 @@ pantalla.
   la `.rockbox` de la tarjeta a `rockbox-old` y copia después la nueva.
   GabagoolOS arranca como recién instalado, y tus ajustes y partidas de antes se
   quedan en `rockbox-old`.
+- **Se queda en la imagen de inicio**: puede que un archivo de la tarjeta esté
+  dañado. Mantén pulsado el botón de encendido hasta que se apague la pantalla,
+  saca la tarjeta y ponla en un lector de tarjetas en el ordenador. Abre la
+  [página de instalación](https://smallgapsstudio.com/gabagoolos/install/) en
+  Chrome o Edge, elige la tarjeta y pulsa el botón. La página comprueba cada
+  archivo y cambia los dañados. Tus ajustes, temas, historial y listas se
+  quedan.
 - **«Cannot boot Rockbox!»**: lo mismo que el primero, en un menú de arranque más
   antiguo.
 - Pulsa cualquier botón en esas pantallas para ir al menú de arranque. HiBy

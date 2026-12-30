@@ -62,7 +62,9 @@ gelöscht.
 5. Lösche danach `r1.upt` von der Karte.
 
 Das Bootmenü ist HiBys eigene Firmware 2.0 mit einem kleinen Menü dazu. War dein
-R1 auf 1.6, kommt sein HiBy-Player damit auch auf 2.0. Das ist so gewollt.
+R1 auf 1.6, kommt sein HiBy-Player damit auch auf 2.0. Das ist so gewollt. Ist
+dein R1 auf 2.1, geht er damit zurück auf 2.0. Hat 2.1 bei dir Bildschirm, WLAN
+oder Bluetooth repariert, warte auf unsere Version für 2.1.
 
 Fertig. Der R1 startet jetzt in GabagoolOS. Um stattdessen den HiBy-Player zu
 starten, öffne in GabagoolOS **Einstellungen > System > Erweitert > Startmenü**
@@ -136,15 +138,19 @@ also einen Kartenleser oder einen Computer oder ein Handy mit Kartensteckplatz.
 **Startet er immer noch nicht?** Mach die Schritte 2 bis 6 noch einmal mit HiBys
 eigener Firmware. Öffne im [Hilfecenter von
 HiBy](https://store.hiby.com/apps/help-center) "HiBy R1 Firmware Download &
-Guidance" und wähle **V2.0**, keine ältere. Damit kommt der HiBy-Player zurück
-und unser Bootmenü ist weg. GabagoolOS und deine Musik bleiben auf der Karte.
+Guidance". War auf deinem R1 HiBy 2.1, bevor du unser Bootmenü installiert hast,
+wähle **V2.1**. Sonst wähle **V2.0**, keine ältere. Damit kommt der HiBy-Player
+zurück und unser Bootmenü ist weg. GabagoolOS und deine Musik bleiben auf der
+Karte. Wenn der HiBy-Player offen ist, lass den R1 eine Minute an, bevor du ihn
+ausschaltest.
 
 Die Leiser-Taste hilft hier nicht. Sie öffnet unser Bootmenü, und genau das
 fehlt.
 
 Wir haben ausprobiert, die Bootmenü-Datei so zu installieren, aber nur auf einem
 R1 aus der Zeit vor HiBys Firmware 2.0, der noch lief. Auf einem, der nicht mehr
-startet, haben wir es nicht ausprobiert, und HiBys V2.0-Datei auch nicht.
+startet, haben wir es nicht ausprobiert, und HiBys Dateien V2.0 und V2.1 auch
+nicht.
 
 Kommst du nicht weiter? Schreib an hello@smallgapsstudio.com und sag uns, was
 auf dem Bildschirm steht.
@@ -162,6 +168,13 @@ auf dem Bildschirm steht.
   startet immer noch nicht? Benenne `.rockbox` auf der Karte in `rockbox-old` um
   und kopiere dann den frischen Ordner. GabagoolOS startet wie neu, und deine
   alten Einstellungen und Spielstände bleiben in `rockbox-old`.
+- **Er bleibt beim Startbild hängen**: Vielleicht ist eine Datei auf der Karte
+  beschädigt. Halte die Ein/Aus-Taste gedrückt, bis der Bildschirm dunkel wird,
+  nimm die Karte heraus und steck sie in einen Kartenleser am Computer. Öffne
+  die [Installationsseite](https://smallgapsstudio.com/gabagoolos/install/) in
+  Chrome oder Edge, wähle die Karte und klick auf den Knopf. Die Seite prüft
+  jede Datei und ersetzt die beschädigten. Deine Einstellungen, Themes, dein
+  Verlauf und deine Playlists bleiben.
 - **„Cannot boot Rockbox!“**: dasselbe wie beim ersten, nur mit einem älteren
   Bootmenü.
 - Drück auf diesen Bildschirmen eine beliebige Taste, um ins Bootmenü zu kommen.

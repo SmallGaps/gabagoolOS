@@ -61,7 +61,8 @@ Nada é apagado.
 
 O menu de inicialização é o próprio firmware 2.0 da HiBy com um pequeno menu a
 mais. Se o seu R1 estava na 1.6, o player da HiBy dele também passa para a 2.0.
-Isso é normal.
+Isso é normal. Se o seu R1 está na 2.1, ele volta para a 2.0. Se a 2.1 corrigiu
+a tela, o Wi-Fi ou o Bluetooth do seu, espere a nossa versão para a 2.1.
 
 Pronto. Agora o R1 inicia no GabagoolOS. Para abrir o player da HiBy, vá em
 **Ajustes > Sistema > Avançado > Menu de início** no GabagoolOS e toque em
@@ -131,16 +132,19 @@ leitor de cartões, ou de um computador ou celular com entrada para o cartão.
 
 **Continua sem ligar?** Repita os passos 2 a 6 com o firmware da própria HiBy.
 Na [central de ajuda da HiBy](https://store.hiby.com/apps/help-center), abra
-"HiBy R1 Firmware Download & Guidance" e escolha **V2.0**, não uma versão mais
-antiga. Isso traz de volta o player da HiBy e remove o nosso menu de
-inicialização. O GabagoolOS e suas músicas continuam no cartão.
+"HiBy R1 Firmware Download & Guidance". Se o seu R1 estava na HiBy 2.1 antes de
+você instalar o nosso menu de inicialização, escolha **V2.1**. Se não, escolha
+**V2.0**, não uma versão mais antiga. Isso traz de volta o player da HiBy e
+remove o nosso menu de inicialização. O GabagoolOS e suas músicas continuam no
+cartão. Quando o player da HiBy abrir, deixe o R1 ligado por um minuto antes de
+desligar.
 
 Diminuir volume não ajuda aqui. Esse botão abre o nosso menu de inicialização, e
 é justamente ele que está faltando.
 
 Já testamos instalar o arquivo do menu de inicialização desse jeito, mas só em
 um R1 que ainda funcionava, anterior ao firmware 2.0 da HiBy. Não testamos em um
-que não liga, nem testamos o arquivo V2.0 da HiBy.
+que não liga, nem testamos os arquivos V2.0 e V2.1 da HiBy.
 
 Não deu certo? Escreva para hello@smallgapsstudio.com e conte o que aparece na
 tela.
@@ -158,6 +162,12 @@ tela.
   Renomeie a `.rockbox` do cartão para `rockbox-old` e depois copie a nova. O
   GabagoolOS inicia como novo, e seus ajustes e jogos salvos antigos ficam em
   `rockbox-old`.
+- **Ele fica parado na imagem de início**: um arquivo do cartão pode estar
+  corrompido. Segure o botão liga/desliga até a tela apagar, tire o cartão e
+  coloque em um leitor de cartões no computador. Abra a [página de
+  instalação](https://smallgapsstudio.com/gabagoolos/install/) no Chrome ou no
+  Edge, escolha o cartão e clique no botão. A página verifica cada arquivo e
+  troca os corrompidos. Seus ajustes, temas, histórico e playlists continuam lá.
 - **"Cannot boot Rockbox!"**: o mesmo que o primeiro, em um menu de
   inicialização mais antigo.
 - Aperte qualquer botão nessas telas para abrir o menu de inicialização. O HiBy

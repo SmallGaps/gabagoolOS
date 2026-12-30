@@ -41,7 +41,7 @@
 4. 在 HiBy 播放器中进入 **System > Firmware update > Via SD card**（系统 > 固件升级 > 通过 SD 卡）。确认后不要动它，等它自己重启。
 5. 完成后，从存储卡上删除 `r1.upt`。
 
-启动菜单就是 HiBy 自己的 2.0 固件，外加一个小菜单。如果你的 R1 原来是 1.6，它的 HiBy 播放器也会随之升到 2.0。这是正常的。
+启动菜单就是 HiBy 自己的 2.0 固件，外加一个小菜单。如果你的 R1 原来是 1.6，它的 HiBy 播放器也会随之升到 2.0。这是正常的。如果你的 R1 是 2.1，它会退回 2.0。如果 2.1 修好了你的屏幕、Wi-Fi 或蓝牙，请等我们推出基于 2.1 的版本。
 
 完成。现在 R1 会启动进入 GabagoolOS。如果想启动 HiBy 播放器，请在 GabagoolOS 中进入**设置 > 系统 > 高级 > 启动菜单**，然后点按**重新启动进入双系统选择**。
 
@@ -80,11 +80,11 @@
 6. 5 分钟内不要动它。它会安装文件并自动开机。
 7. 恢复正常后，从存储卡根目录删除 `r1.upt`。
 
-**仍然无法开机？** 用 HiBy 官方固件重复第 2 到第 6 步。在 [HiBy 帮助中心](https://store.hiby.com/apps/help-center)打开 "HiBy R1 Firmware Download & Guidance"，选择 **V2.0**，不要选更旧的版本。这样会恢复 HiBy 播放器，并移除我们的启动菜单。GabagoolOS 和你的音乐仍会留在存储卡上。
+**仍然无法开机？** 用 HiBy 官方固件重复第 2 到第 6 步。在 [HiBy 帮助中心](https://store.hiby.com/apps/help-center)打开 "HiBy R1 Firmware Download & Guidance"。如果安装我们的启动菜单之前，你的 R1 是 HiBy 2.1，请选择 **V2.1**。否则选择 **V2.0**，不要选更旧的版本。这样会恢复 HiBy 播放器，并移除我们的启动菜单。GabagoolOS 和你的音乐仍会留在存储卡上。HiBy 播放器打开后，先让 R1 开机一分钟，再关机。
 
 音量减键在这里没有用。它打开的是我们的启动菜单，而缺少的正是这一部分。
 
-我们试过用这种方法安装启动菜单文件，但只在一台仍能正常使用、出厂早于 HiBy 固件 2.0 的 R1 上试过。我们没有在无法开机的 R1 上试过，也没有试过 HiBy 的 V2.0 文件。
+我们试过用这种方法安装启动菜单文件，但只在一台仍能正常使用、出厂早于 HiBy 固件 2.0 的 R1 上试过。我们没有在无法开机的 R1 上试过，也没有试过 HiBy 的 V2.0 和 V2.1 文件。
 
 还是解决不了？请写信到 hello@smallgapsstudio.com，告诉我们屏幕上显示什么。
 
@@ -92,6 +92,7 @@
 
 - **“GabagoolOS isn't on this card”**（存储卡上没有 GabagoolOS）：R1 在存储卡根目录找不到 `.rockbox`。把它复制过去（第 1 步，记得先显示隐藏文件）。
 - **“GabagoolOS couldn't start”**（GabagoolOS 无法启动）：文件在，但已损坏，常常是因为复制没有完成。从压缩包里重新复制 `.rockbox`，并像第 1 步更新时那样合并。在 Mac 上不要选择**替换**，那会删除你的设置和游戏存档。没有出现**合并**按钮，或者仍然无法启动？先把存储卡上的 `.rockbox` 改名为 `rockbox-old`，再复制新的。GabagoolOS 会像全新安装一样启动，你原来的设置和存档仍保留在 `rockbox-old` 里。
+- **一直停在启动画面**：存储卡上可能有文件损坏。按住电源键直到屏幕熄灭，取出存储卡，放进电脑上的读卡器。用 Chrome 或 Edge 打开[安装页面](https://smallgapsstudio.com/gabagoolos/install/)，选择存储卡，然后点按按钮。页面会检查每个文件，并替换损坏的文件。你的设置、主题、播放记录和播放列表都会保留。
 - **“Cannot boot Rockbox!”**：和第一种情况相同，只是出现在较旧的启动菜单上。
 - 在这些画面上按任意键即可进入启动菜单。HiBy Player 也在这个菜单里。
 - **其他问题**：在 GabagoolOS 中进入**设置 > 系统 > 错误报告 > 生成错误报告**，然后把存储卡根目录下的 `gabagool-report-….txt` 文件通过 [GitHub issue](https://github.com/SmallGaps/gabagoolOS/issues) 或 [r/GabagoolOS](https://www.reddit.com/r/GabagoolOS/) 发给我们。

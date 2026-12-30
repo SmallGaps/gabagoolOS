@@ -54,8 +54,10 @@ it to the top of the card by themselves. Nothing is deleted.
    leave it alone until it restarts.
 5. Delete `r1.upt` from the card afterwards.
 
-The boot menu is HiBy's own firmware 2.0 with a small menu added. If your R1
-was on 1.6, this moves its HiBy player to 2.0 as well. That's expected.
+The boot menu is HiBy's own firmware 2.0 with a small menu added. If your R1 was
+on 1.6, this moves its HiBy player to 2.0 as well. That's expected. If your R1
+is on 2.1, this moves it back to 2.0. If 2.1 fixed your screen, Wi-Fi or
+Bluetooth, wait for our 2.1 version.
 
 Done. The R1 now starts in GabagoolOS. To start the HiBy player instead, open
 **Settings > System > Advanced > Start menu** in GabagoolOS and tap **Restart to
@@ -122,16 +124,18 @@ computer or phone with a slot for the card.
 
 **Still not starting?** Do steps 2 to 6 again with HiBy's own firmware. On
 [HiBy's help centre](https://store.hiby.com/apps/help-center), open "HiBy R1
-Firmware Download & Guidance" and choose **V2.0**, not an older one. That
-brings back the HiBy player and removes our boot menu. GabagoolOS and your
-music stay on the card.
+Firmware Download & Guidance". If your R1 had HiBy 2.1 before you installed our
+boot menu, choose **V2.1**. Otherwise choose **V2.0**, not an older one. That
+brings back the HiBy player and removes our boot menu. GabagoolOS and your music
+stay on the card. When the HiBy player opens, leave the R1 on for a minute
+before you turn it off.
 
 Volume Down doesn't help here. It opens our boot menu, and that is the part
 that's missing.
 
-We've tried installing the boot menu file this way, but only on an R1 that
-still worked, from before HiBy firmware 2.0. We haven't tried it on one that
-won't start, and we haven't tried HiBy's V2.0 file.
+We've tried installing the boot menu file this way, but only on an R1 that still
+worked, from before HiBy firmware 2.0. We haven't tried it on one that won't
+start, and we haven't tried HiBy's V2.0 or V2.1 file.
 
 Stuck? Write to hello@smallgapsstudio.com and say what the screen shows.
 
@@ -145,6 +149,12 @@ Stuck? Write to hello@smallgapsstudio.com and say what the screen shows.
   settings and saves. No **Merge** button, or it still won't start? Rename the
   `.rockbox` on the card to `rockbox-old`, then copy the fresh one. GabagoolOS
   starts as new, and your old settings and saves stay in `rockbox-old`.
+- **It stays on the start picture**: a file on the card may be damaged. Hold
+  Power until the screen goes dark, take the card out and put it in a card
+  reader on your computer. Open the [install
+  page](https://smallgapsstudio.com/gabagoolos/install/) in Chrome or Edge,
+  choose the card and press the button. It checks every file and replaces the
+  bad ones. Your settings, themes, history and playlists stay.
 - **"Cannot boot Rockbox!"**: the same as the first one, on an older boot menu.
 - Press any button on those screens to get the boot menu. HiBy Player is in that
   menu too.

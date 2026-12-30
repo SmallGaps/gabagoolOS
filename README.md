@@ -111,6 +111,9 @@ We test every screen so you don't run into anything weird.
 **[Install it from your browser](https://smallgapsstudio.com/gabagoolos/install/)**, with Chrome or Edge on a computer.
 There's no file to find, unzip or rename. Back up your card first, just in case.
 
+**On HiBy 2.1?** A first install puts HiBy 2.0 back underneath. If 2.1 fixed your
+screen, Wi-Fi or Bluetooth, wait for our 2.1 version.
+
 1. **Plug in the R1** and open the [install page](https://smallgapsstudio.com/gabagoolos/install/).
 2. **Choose its card and press Install.** Your music and settings stay where
    they are.
