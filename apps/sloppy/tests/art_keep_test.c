@@ -14,6 +14,7 @@
  * song remakes that album alone; a gone album's covers are pruned; a song
  * added to an album keeps its cover. */
 #include "sloppy_art.c"
+#include "art_preview_stubs.h"
 #include "test_paths.h"
 const char *volatile sl_at_where;
 #undef assert

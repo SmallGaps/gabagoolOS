@@ -97,6 +97,233 @@ void lv_refr_now(lv_display_t * disp)
     }
 }
 
+static void finish_tasks(lv_layer_t * layer)
+{
+    while(layer->draw_task_head) {
+        lv_draw_dispatch_wait_for_request();
+        lv_draw_dispatch();
+    }
+}
+
+static void draw_children(lv_layer_t * layer, lv_obj_t * obj)
+{
+    for(uint32_t i = 0; i < obj->spec_attr->child_cnt; i++) {
+        refr_obj(layer, obj->spec_attr->children[i]);
+    }
+}
+
+/* A line is keyed by its y in the scrolling content. Invalidate before
+ * clipping to the viewport: a row that just left may come straight back.
+ * A sibling (e.g. the player floating over the list) is composited later. */
+void lv_refr_scroll_dirty(lv_scroll_cache_t * c, const lv_obj_t * obj, const lv_area_t * area)
+{
+    if(area->x1 > area->x2 || area->y1 > area->y2) return; /* An empty scrollbar */
+    const lv_obj_t * p = obj;
+    bool transform = false;
+    while(p && p != c->obj) {
+        if(lv_obj_get_layer_type(p) == LV_LAYER_TYPE_TRANSFORM) transform = true;
+        p = p->parent;
+    }
+    if(!p || obj == c->obj) {
+        /* The viewport itself or its ancestors can change the background
+         * or inherited styles. Ignore other branches, including overlays. */
+        for(p = c->obj; p; p = p->parent) {
+            if(p == obj) {
+                lv_memset(c->rows, 0xff, c->height * sizeof(*c->rows));
+                break;
+            }
+        }
+        return;
+    }
+    lv_area_t dirty = *area;
+    if(transform) {
+        lv_obj_get_transformed_area(obj, &dirty, LV_OBJ_POINT_TRANSFORM_FLAG_RECURSIVE);
+        lv_area_increase(&dirty, 5, 5);
+    }
+    int32_t offset = lv_obj_get_scroll_y(c->obj) - c->obj->coords.y1;
+    int32_t lo = LV_MAX(dirty.y1 + offset, 0);
+    int32_t hi = dirty.y2 + offset;
+    if(hi - lo >= c->height) {
+        lv_memset(c->rows, 0xff, c->height * sizeof(*c->rows));
+        return;
+    }
+    int32_t i = lo % c->height;
+    for(int32_t y = lo; y <= hi; y++) {
+        if(c->rows[i] == y) c->rows[i] = -1;
+        if(++i == c->height) i = 0;
+    }
+}
+
+/* A grid over a fixed picture can reuse its tiles, but not the picture
+ * in the gutters. Only accept clipped, fully opaque rectangles. */
+static bool opaque_grid(lv_obj_t * grid)
+{
+    for(uint32_t i = 0; i < grid->spec_attr->child_cnt; i++) {
+        lv_obj_t * tile = grid->spec_attr->children[i];
+        if(lv_obj_has_flag(tile, LV_OBJ_FLAG_HIDDEN)) continue;
+        if(lv_obj_get_layer_type(tile) || lv_obj_get_ext_draw_size(tile) ||
+           lv_obj_has_flag(tile, LV_OBJ_FLAG_OVERFLOW_VISIBLE) ||
+           lv_obj_get_style_bg_opa(tile, 0) != LV_OPA_COVER || lv_obj_get_style_opa(tile, 0) != LV_OPA_COVER ||
+           lv_obj_get_style_radius(tile, 0) || lv_obj_get_style_blend_mode(tile, 0) != LV_BLEND_MODE_NORMAL) return false;
+    }
+    return true;
+}
+
+static void reuse_tiles(lv_obj_t * grid, lv_area_t clip, uint16_t * fb, const uint16_t * src, int32_t w)
+{
+    for(uint32_t i = 0; i < grid->spec_attr->child_cnt; i++) {
+        lv_obj_t * tile = grid->spec_attr->children[i];
+        lv_area_t a;
+        if(lv_obj_has_flag(tile, LV_OBJ_FLAG_HIDDEN) || !lv_area_intersect(&a, &tile->coords, &clip)) continue;
+        for(int32_t y = a.y1; y <= a.y2; y++)
+            lv_memcpy(fb + y * w + a.x1, src + (y - clip.y1) * w + a.x1, lv_area_get_width(&a) * sizeof(*fb));
+    }
+}
+
+/* The scroll cache, if this layer can take the lines of its list from it. */
+static lv_scroll_cache_t * usable_cache(const lv_layer_t * layer)
+{
+    lv_scroll_cache_t * c = disp_refr ? disp_refr->scroll_cache : NULL;
+    if(!c || disp_refr->render_mode != LV_DISPLAY_RENDER_MODE_DIRECT ||
+       layer->color_format != LV_COLOR_FORMAT_RGB565) return NULL;
+    const lv_obj_t * obj = c->grid ? c->grid : c->obj;
+    int32_t w = disp_refr->hor_res;
+    if(c->snapshot && c->snapshot == layer->draw_buf) {
+        /* Only the nominated full-screen layer uses panel coordinates.
+         * A nested rendering (e.g. a rounded child) has its own origin. */
+        if(layer->buf_area.x1 || layer->buf_area.y1 || c->snapshot->header.w != w ||
+           c->snapshot->header.h != c->height || layer->_clip_area.y1 < 0 ||
+           layer->_clip_area.y2 >= c->height) return NULL;
+    }
+    else if(layer->draw_buf != disp_refr->buf_act || !disp_refr->rendering_in_progress) return NULL;
+    if(obj->coords.x1 || obj->coords.x2 != w - 1 || layer->draw_buf->header.stride != w * 2 ||
+       lv_obj_get_scroll_x(obj) || lv_obj_get_layer_type(obj)) return NULL;
+    return c;
+}
+
+/* The part of the clip area where obj lies beneath the cached list and
+ * everything between them is drawn into this same layer. */
+static bool area_under_list(const lv_scroll_cache_t * c, const lv_obj_t * obj, lv_area_t * area)
+{
+    if(!c || c->grid || lv_obj_get_child_count(c->obj) == 0) return false;
+    for(lv_obj_t * p = c->obj; p; p = p->parent) {
+        if(!lv_area_intersect(area, area, &p->coords) || lv_obj_get_style_clip_corner(p, 0)) return false;
+        if(p != obj) continue;
+        area->x2 = LV_MIN(area->x2, c->x2);
+        return area->x1 <= area->x2;
+    }
+    return false;
+}
+
+/* The cache copies finished lines over whatever is beneath them. Paint
+ * the background of the list, and of its page, only at missing lines. */
+static void draw_main(lv_layer_t * layer, lv_obj_t * obj)
+{
+    lv_obj_send_event(obj, LV_EVENT_DRAW_MAIN_BEGIN, layer); /* The list can take over the cache here */
+    const lv_scroll_cache_t * c = usable_cache(layer);
+    lv_area_t clip = layer->_clip_area, list = clip;
+    if(!area_under_list(c, obj, &list)) lv_obj_send_event(obj, LV_EVENT_DRAW_MAIN, layer);
+    else {
+        if(list.x2 < clip.x2) {
+            layer->_clip_area.x1 = list.x2 + 1;
+            lv_obj_send_event(obj, LV_EVENT_DRAW_MAIN, layer);
+            layer->_clip_area.x1 = clip.x1;
+            layer->_clip_area.x2 = list.x2;
+        }
+        int32_t offset = lv_obj_get_scroll_y(c->obj) - c->obj->coords.y1;
+        int32_t from = clip.y1;
+        for(int32_t y = from; y <= clip.y2 + 1; y++) {
+            bool cached = y >= list.y1 && y <= list.y2 && y + offset >= 0 &&
+                          c->rows[(y + offset) % c->height] == y + offset;
+            if(y <= clip.y2 && !cached) continue;
+            layer->_clip_area.y1 = from;
+            layer->_clip_area.y2 = y - 1;
+            if(from < y) lv_obj_send_event(obj, LV_EVENT_DRAW_MAIN, layer);
+            from = y + 1;
+        }
+        layer->_clip_area = clip;
+    }
+    lv_obj_send_event(obj, LV_EVENT_DRAW_MAIN_END, layer);
+}
+
+static void copy_lines(uint16_t * d, const uint16_t * s, int32_t stride, int32_t w, int32_t lines)
+{
+    if(w == stride) {
+        w *= lines;
+        lines = 1;
+    }
+    for(; lines > 0; lines--, d += stride, s += stride) lv_memcpy(d, s, (size_t)w * sizeof(*d));
+}
+
+/* Reuse the overlapping lines of a scroll. Paint a run of absent lines
+ * in one traversal, before scrollbars, siblings and overlays are drawn. */
+static bool refr_cached_children(lv_layer_t * layer, lv_obj_t * obj)
+{
+    lv_scroll_cache_t * c = usable_cache(layer);
+    if(!c || (c->grid ? c->grid : c->obj) != obj) return false;
+    const lv_area_t clip_ori = layer->_clip_area;
+    lv_area_t clip = clip_ori;
+    int32_t w = disp_refr->hor_res;
+    bool capture = c->snapshot == layer->draw_buf;
+    if(c->grid && !opaque_grid(obj)) {
+        lv_memset(c->rows, 0xff, c->height * sizeof(*c->rows));
+        return false;
+    }
+    int32_t offset = lv_obj_get_scroll_y(c->obj) - c->obj->coords.y1;
+    if(clip.x2 > c->x2) {
+        layer->_clip_area.x1 = LV_MAX(clip.x1, c->x2 + 1);
+        draw_children(layer, obj);
+        layer->_clip_area = clip_ori;
+        if(clip.x1 > c->x2) return true;
+        layer->_clip_area.x2 = clip.x2 = c->x2;
+    }
+    bool whole_lines = clip.x1 == 0 && clip.x2 == c->x2;
+    uint16_t * fb = (uint16_t *)layer->draw_buf->data;
+    /* A queued layer must finish before we write directly to the buffer. */
+    finish_tasks(layer);
+    int32_t y = clip.y1;
+    while(y <= clip.y2) {
+        /* Elastic overscroll exposes a strip above the start of the
+         * content. Paint just that strip live, with no negative index. */
+        if(y + offset < 0) {
+            layer->_clip_area.y1 = y;
+            layer->_clip_area.y2 = LV_MIN(-offset - 1, clip.y2);
+            draw_children(layer, obj);
+            finish_tasks(layer);
+            y = layer->_clip_area.y2 + 1;
+            continue;
+        }
+        /* The rows form a ring. Stop at a hit/miss boundary or the wrap
+         * so the two buffers are contiguous for a full-width copy. */
+        int32_t first = y;
+        int32_t i = (y + offset) % c->height;
+        bool hit = c->rows[i] == y + offset;
+        int32_t end = LV_MIN(clip.y2, y + c->height - 1 - i);
+        do {
+            y++;
+        } while(y <= end && (c->rows[i + y - first] == y + offset) == hit);
+        if(hit) {
+            if(c->grid) {
+                lv_area_t run = { clip.x1, first, clip.x2, y - 1 };
+                reuse_tiles(obj, run, fb, c->pixels + i * w, w);
+            }
+            else copy_lines(fb + first * w + clip.x1, c->pixels + i * w + clip.x1, w, lv_area_get_width(&clip), y - first);
+        }
+        else {
+            layer->_clip_area.y1 = first;
+            layer->_clip_area.y2 = y - 1;
+            draw_children(layer, obj);
+            finish_tasks(layer);
+            if(whole_lines && !capture) {
+                copy_lines(c->pixels + i * w, fb + first * w, w, c->x2 + 1, y - first);
+                for(int32_t j = first; j < y; j++) c->rows[i + j - first] = j + offset;
+            }
+        }
+    }
+    layer->_clip_area = clip_ori;
+    return true;
+}
+
 void lv_obj_redraw(lv_layer_t * layer, lv_obj_t * obj)
 {
     lv_area_t clip_area_ori = layer->_clip_area;
@@ -112,9 +339,7 @@ void lv_obj_redraw(lv_layer_t * layer, lv_obj_t * obj)
     /*If the object is visible on the current clip area*/
     layer->_clip_area = clip_coords_for_obj;
 
-    lv_obj_send_event(obj, LV_EVENT_DRAW_MAIN_BEGIN, layer);
-    lv_obj_send_event(obj, LV_EVENT_DRAW_MAIN, layer);
-    lv_obj_send_event(obj, LV_EVENT_DRAW_MAIN_END, layer);
+    draw_main(layer, obj);
 #if LV_USE_REFR_DEBUG
     lv_color_t debug_color = lv_color_make(lv_rand(0, 0xFF), lv_rand(0, 0xFF), lv_rand(0, 0xFF));
     lv_draw_rect_dsc_t draw_dsc;
@@ -162,10 +387,7 @@ void lv_obj_redraw(lv_layer_t * layer, lv_obj_t * obj)
             }
 
             if(clip_corner == false) {
-                for(i = 0; i < child_cnt; i++) {
-                    lv_obj_t * child = obj->spec_attr->children[i];
-                    refr_obj(layer, child);
-                }
+                if(!refr_cached_children(layer, obj)) draw_children(layer, obj);
 
                 /*If the object was visible on the clip area call the post draw events too*/
                 layer->_clip_area = clip_coords_for_obj;
@@ -468,6 +690,18 @@ static void lv_refr_join_area(void)
 
                 /*Mark 'join_form' is joined into 'join_in'*/
                 disp_refr->inv_area_joined[join_from] = 1;
+            }
+        }
+        /* The last frame of a page entrance can leave just the gutters
+         * untouched. Include them on large paints so the first swipe can
+         * reuse complete rows. Leave small updates and the player alone. */
+        if(disp_refr->scroll_cache) {
+            lv_area_t * a = &disp_refr->inv_areas[join_in];
+            int32_t w = disp_refr->hor_res, x2 = disp_refr->scroll_cache->x2;
+            if(lv_area_get_height(a) >= disp_refr->ver_res / 2 &&
+               a->x1 <= w / 16 && a->x2 >= x2 - w / 16) {
+                a->x1 = 0;
+                a->x2 = LV_MAX(a->x2, x2);
             }
         }
     }
@@ -1073,7 +1307,7 @@ static void refr_obj(lv_layer_t * layer, lv_obj_t * obj)
         layer_area_act.y1 = layer_area_full.y1;
         layer_area_act.y2 = layer_area_full.y1;
 
-        while(layer_area_act.y2 < layer_area_full.y2) {
+        while(layer_area_act.y1 <= layer_area_full.y2) {
             /* Test with an RGB layer size (which is larger than the ARGB layer size)
              * If it really doesn't need alpha use it. Else switch to the ARGB size*/
             layer_area_act.y2 = layer_area_act.y1 + max_rgb_row_height - 1;
@@ -1174,10 +1408,7 @@ static void draw_buf_flush(lv_display_t * disp)
     /*Flush the rendered content to the display*/
     lv_layer_t * layer = disp->layer_head;
 
-    while(layer->draw_task_head) {
-        lv_draw_dispatch_wait_for_request();
-        lv_draw_dispatch();
-    }
+    finish_tasks(layer);
 
     /* In double buffered mode wait until the other buffer is freed
      * and driver is ready to receive the new buffer.

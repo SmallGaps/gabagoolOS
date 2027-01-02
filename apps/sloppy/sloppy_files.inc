@@ -418,6 +418,7 @@ static lv_obj_t *fm_row(struct fm_view *v, int k)
     else if (v->e[k].kind == FK_DIR) sl_align(text(r, sl_chevron(), &sl_sym_18, C_DIM), LV_ALIGN_RIGHT_MID, -20, 0);
     lv_obj_set_user_data(r, (void *)(intptr_t)k);
     on_click(r, fm_row_cb, v);
+    list_press_attach(r);
     if (!v->dest) lv_obj_add_event_cb(r, fm_long_cb, LV_EVENT_LONG_PRESSED, v);
     lv_obj_set_pos(r, 0, fm_row_y(v, k));
     return r;
@@ -591,6 +592,7 @@ static struct fm_view *fm_open(const char *path, bool dest)
     lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN);
     sl_scroll_indicator(body);
     lv_obj_add_event_cb(body, fm_scroll_cb, LV_EVENT_SCROLL, v);
+    scroll_cache_attach(body);
     lv_obj_add_event_cb(p, fm_page_deleted, LV_EVENT_DELETE, v);
     for (int i = 0; i < MAX_PAGES; i++) if (!fm_views[i]) { fm_views[i] = v; break; }
     if (dest)
@@ -2143,7 +2145,11 @@ static void fm_cue_page(const char *path)
         lv_label_set_long_mode(t2, LV_LABEL_LONG_DOT);
         sl_place(t2, 52, ty + lh1);
         if (cue.missing) lv_obj_set_style_opa(r, LV_OPA_50, 0);
-        else on_click(r, cue_row_cb, (void *)(intptr_t)k);
+        else
+        {
+            on_click(r, cue_row_cb, (void *)(intptr_t)k);
+            list_press_attach(r);
+        }
     }
     page_push(p);
 }

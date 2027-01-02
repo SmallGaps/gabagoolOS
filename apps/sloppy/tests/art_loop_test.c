@@ -40,6 +40,7 @@ static int test_clock_gettime(clockid_t c, struct timespec *t)
 }
 #define clock_gettime test_clock_gettime
 #include "sloppy_art.c"
+#include "art_preview_stubs.h"
 #include "test_paths.h"
 const char *volatile sl_at_where;   /* the hang watchdog's breadcrumb, in sloppy.c */
 #include <sys/time.h>
@@ -311,7 +312,7 @@ static int creates;
 static int test_create_fails_once(pthread_t *t, const pthread_attr_t *a, void *(*f)(void *), void *arg)
 {
     size_t st = 0;
-    assert(a && pthread_attr_getstacksize(a, &st) == 0 && st == 64 * 1024);   /* the small stack asked for */
+    assert(a && pthread_attr_getstacksize(a, &st) == 0 && st == 128 * 1024);   /* minimum for the R1 */
     if (++creates == 1) return EAGAIN;
     return pthread_create(t, a, f, arg);
 }

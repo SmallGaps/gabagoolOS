@@ -1346,6 +1346,7 @@ static void advanced_page(void)
 static void system_page(void)
 {
     lv_obj_t *p, *body = page_new("Settings", &p);
+    scroll_cache_attach(body);
     settings_search_pill(body);
     set_hero(body);
     set_hub(body, set_sections, ARRAYLEN(set_sections), set_entries, ARRAYLEN(set_entries));

@@ -3,6 +3,7 @@
 /* sloppy_art.c with Rockbox's decoders failing: a progressive cover.jpg
  * must end as thumbnails through stb_image, not as a miss */
 #include "sloppy_art.c"
+#include "art_preview_stubs.h"
 #include "test_paths.h"
 const char *volatile sl_at_where;   /* the hang watchdog's breadcrumb, in sloppy.c */
 #include <sys/time.h>
@@ -59,7 +60,6 @@ lv_style_value_t lv_obj_get_style_prop(const lv_obj_t *o, lv_part_t p, lv_style_
 bool lv_obj_remove_event_cb(lv_obj_t *o, lv_event_cb_t c) { (void)o; (void)c; return true; }
 /* the scaled covers' poll (sloppy_art.c): never started here */
 uint32_t lv_obj_remove_event_cb_with_user_data(lv_obj_t *o, lv_event_cb_t c, void *u) { (void)o; (void)c; (void)u; return 0; }
-lv_timer_t *lv_timer_create(lv_timer_cb_t cb, uint32_t period, void *u) { (void)cb; (void)period; (void)u; return NULL; }
 void lv_obj_set_style_clip_corner(lv_obj_t *o, bool v, lv_style_selector_t s) { (void)o;(void)v;(void)s; }
 void lv_obj_set_style_radius(lv_obj_t *o, int32_t v, lv_style_selector_t s) { (void)o;(void)v;(void)s; }
 const size_t JPEG_DECODE_OVERHEAD = 0;

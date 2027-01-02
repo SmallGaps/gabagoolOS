@@ -710,7 +710,6 @@ int sl_art_big_poll(int album, uint16_t **px, int *w, int *h) {
     if (++test_big_asks < 3) return 0;
     int s = 452; *px = malloc((size_t)s * s * 2); if (!*px) return -1;
     test_cover(album, s, *px); *w = *h = s; test_big_album = -1; return 1; }
-size_t lv_image_cache_get_used_size(void) { return 0; }
 static int test_reboots;
 void system_reboot(void) { test_reboots++; }
 /* a tag database with three genres: track i has genre i % 3 */
@@ -757,7 +756,9 @@ static void render(lv_display_t *d, const lv_area_t *area, uint8_t *map) {
     flushed_px+=(long)lv_area_get_width(area)*lv_area_get_height(area);
     sl_flushed_px+=(unsigned long)lv_area_get_width(area)*lv_area_get_height(area);   /* as flush_cb counts */
     const uint8_t *buf=sl_flush_portrait(d,&rotated,map);
-    for (int y=a->y1; y<=a->y2; y++)
+    /* In direct mode map is the base of pixels, even for a small rectangle. */
+    if (sl_direct) assert(map==(uint8_t *)pixels);
+    else for (int y=a->y1; y<=a->y2; y++)
         memcpy(&pixels[y*W+a->x1],buf+(y-a->y1)*(a->x2-a->x1+1)*2,(a->x2-a->x1+1)*2);
     clock_gettime(CLOCK_THREAD_CPUTIME_ID,&f1); flush_ns+=(f1.tv_sec-f0.tv_sec)*1000000000ull+(f1.tv_nsec-f0.tv_nsec);
     lv_display_flush_ready(d);
@@ -1159,24 +1160,53 @@ bool search_albumart_files(const struct mp3entry *id3, const char *size_string, 
 { (void)id3; (void)size_string; if (!test_folder_cover) return false; strlcpy(buf, test_folder_cover, buflen); return true; }
 bool sl_art_apply_scaled(lv_obj_t *c, int a, int size) {return test_cover_attach(c,a,size);}
 /* the live tiles' covers come a little later, as from sloppy_art.c's reader thread: 100 ms on */
-static struct { lv_obj_t *box; int a, size; } test_sc[8];
+static struct { lv_obj_t *box; int a, size; uint32_t index; void (*ready)(lv_obj_t *); } test_sc[8];
 static int test_sc_n, test_sc_made;
 static lv_timer_t *test_sc_timer;
 static void test_sc_gone(lv_event_t *e) { lv_obj_t *o=lv_event_get_target(e); for(int i=0;i<test_sc_n;i++) if(test_sc[i].box==o) test_sc[i].box=NULL; }
 static void test_sc_tick(lv_timer_t *t) {
     (void)t;
-    for(int i=0;i<test_sc_n;i++) if(test_sc[i].box){lv_obj_remove_event_cb(test_sc[i].box,test_sc_gone);test_cover_attach(test_sc[i].box,test_sc[i].a,test_sc[i].size);test_sc_made++;}
+    for(int i=0;i<test_sc_n;i++) if(test_sc[i].box){
+        lv_obj_t *box = test_sc[i].box;
+        lv_obj_remove_event_cb(box,test_sc_gone);
+        if(test_cover_attach(box,test_sc[i].a,test_sc[i].size) && test_sc[i].ready) {
+            lv_obj_t *img=lv_obj_get_child(box,-1);
+            if(lv_obj_get_child_count(box)>test_sc[i].index+1) lv_obj_move_to_index(img,test_sc[i].index);
+            test_sc[i].ready(img);
+        }
+        test_sc_made++;
+    }
     test_sc_n=0;
 }
 bool sl_art_apply_scaled_async(lv_obj_t *c, int a, int size) {
     if(a<0) return false;
     if(test_sc_n==8) return test_cover_attach(c,a,size);   /* all busy: at once, as the real one does */
-    test_sc[test_sc_n].box=c;test_sc[test_sc_n].a=a;test_sc[test_sc_n].size=size;test_sc_n++;
+    test_sc[test_sc_n].box=c;test_sc[test_sc_n].a=a;test_sc[test_sc_n].size=size;
+    test_sc[test_sc_n].index=lv_obj_get_child_count(c);test_sc[test_sc_n].ready=NULL;test_sc_n++;
     lv_obj_add_event_cb(c,test_sc_gone,LV_EVENT_DELETE,NULL);
     if(!test_sc_timer) test_sc_timer=lv_timer_create(test_sc_tick,100,NULL);
     return true;
 }
 unsigned sl_art_made;
+void sl_art_trim_previews(void) {}
+void sl_art_preload_tile(lv_obj_t *back) { (void)back; }
+bool sl_art_preload_page(lv_obj_t *page, void (*ready)(lv_obj_t *)) {
+    for(int i=0;i<test_sc_n;i++){
+        lv_obj_t *o=test_sc[i].box;
+        while(o && o!=page)o=lv_obj_get_parent(o);
+        if(o && lv_obj_is_visible(test_sc[i].box))
+            test_sc[i].ready=ready;
+    }
+    return false;
+}
+static lv_obj_t *hinted_covers[3];
+static int hinted_count, hint_calls;
+void sl_art_next_row(lv_obj_t *const *covers, int count) {
+    assert(count >= 0 && count <= 3);
+    hint_calls++;
+    hinted_count = count;
+    for (int i=0; i<count; i++) hinted_covers[i]=covers[i];
+}
 bool sl_art_busy(void) { return false; }
 bool sl_art_no_cover(int a) {(void)a;return false;}
 static signed char test_art_state[64];   /* the cover fetcher's view: 1 has, 0 none, -1 not looked at; 0 by default */
@@ -1247,13 +1277,19 @@ bool usb_inserted(void) { return false; }
 int button_status_wdata(int *p) { *p = (t_x << 16) | t_y; return t_down ? BUTTON_TOUCHSCREEN : 0; }
 /* the driver's trail (button-devinput.c): every sample in order */
 static int t_trail_pos[64]; static bool t_trail_dn[64]; static unsigned t_trail_n;
-static void t_trail(int x, int y, bool down) { t_trail_pos[t_trail_n % 64] = (x << 16) | y; t_trail_dn[t_trail_n % 64] = down; t_trail_n++; }
+static uint32_t t_trail_ms[64];
+static void t_sample(int x, int y, bool down, uint32_t ms) {
+    unsigned i = t_trail_n++ % 64;
+    t_trail_pos[i] = (x << 16) | y; t_trail_dn[i] = down; t_trail_ms[i] = ms;
+}
+static void t_trail(int x, int y, bool down) { t_sample(x, y, down, test_tick); }
 unsigned button_touch_trail_end(void) { return t_trail_n; }
-int button_touch_trail(unsigned *at, int *pos) {
+int button_touch_trail_timed(unsigned *at, int *pos, uint32_t *ms) {
     if (t_trail_n - *at > 64) *at = t_trail_n - 64;
     if (*at == t_trail_n) return -1;
-    unsigned i = (*at)++ % 64; *pos = t_trail_pos[i]; return t_trail_dn[i];
+    unsigned i = (*at)++ % 64; *pos = t_trail_pos[i]; if (ms) *ms = t_trail_ms[i]; return t_trail_dn[i];
 }
+int button_touch_trail(unsigned *at, int *pos) { return button_touch_trail_timed(at, pos, NULL); }
 static intptr_t t_event_pos;
 intptr_t button_get_data(void) { return t_event_pos; }
 /* the first label under 'o' showing 's' */
@@ -1877,8 +1913,10 @@ static void cc_expand_perf(int reps)
         t_x=240;t_y=4;t_down=true;pf_frame(16);
         for(int y=4;y<=784;y+=30){t_y=y;pf_frame(16);}
         for(int i=0;i<8;i++)pf_frame(16);t_down=false;pf_frame(16);for(int i=0;i<25;i++)pf_frame(16);
-        assert(qp_open && qx_px==qx_grow);
-        if(r==0){pf_end();pf_begin("cc page turn");}
+        assert(qp_open && qx_px==0);   /* even a long first pull stays folded */
+        if(r==0)pf_end();
+        ccx_grow();
+        if(r==0)pf_begin("cc page turn");
         t_x=420;t_y=300;t_down=true;pf_frame(16);
         for(int x=420;x>=120;x-=25){t_x=x;pf_frame(16);}
         t_down=false;pf_frame(16);for(int i=0;i<25;i++)pf_frame(16);
@@ -3379,10 +3417,14 @@ static void artist_photo_checks(void) {
                             "Volume and balance stay; the DAC sets them itself."), "\u05d0\u05d5\u05ea\u05dd\u00a0\u05d1\u05e2\u05e6\u05de\u05d5."));   /* "אותם בעצמו." */
         global_settings.sloppy_language = l0; appearance_reload(NULL); frame(600); while (npages > 1) { page_pop(); frame(300); }
     }
-    /* a photo: on the page within three asks, the amount line under it, centred */
+    /* The photo is collected within three asks. A moving snapshot must
+     * keep the album positions stable until the live page takes over. */
     artist_photo_file("/Music/Mira Sol/", "Artist.JPG");
-    artist_page(0); frame(60); frame(60); frame(60); frame(60);
+    artist_page(0); frame(60); frame(60); frame(60);
     body = lv_obj_get_child(pages[npages - 1], 1);
+    assert(test_artist_made == made + 1);
+    if (ps.page) assert(lv_obj_get_child_count(body) == n0);
+    frame(60); frame(60); frame(SL_T_SLOW + 16);
     lv_obj_t *img = find_image(body); assert(img && test_artist_made == made + 1 && lv_obj_get_child_count(body) == n0 + 1);
     lv_obj_update_layout(body);
     lv_area_t ia, ma; lv_obj_get_coords(img, &ia); lv_obj_get_coords(amount = lv_obj_get_child(body, 1), &ma);
@@ -3720,6 +3762,8 @@ static void trouble_tests(void)
     #undef LG
     printf("PASS: after two starts that ended within a minute, nothing plays by itself and a private note offers to skip the song\n");
 }
+#include "scroll_test.inc"
+
 int main(void) {
     if (system("mkdir -p '" SIM_ROOT "' '" SIM_TMP "'")) return 1;
     if (getenv("SLOPPY_LOG_DUMP")) atexit(log_dump_atexit);
@@ -3813,6 +3857,7 @@ int main(void) {
     assert(sl_lib.n_dirs>=1&&!strcmp(TP(42),"/Music/song-42.flac")&&sl_track_path_is(42,"/Music/song-42.flac")&&!sl_track_path_is(42,"/Music/song-4.flac"));
     assert(sl_track_hist_hash(42)==sl_hist_hash("/Music/song-42.flac")&&sl_lib_find_path("/Music/song-42.flac")==42&&sl_track_same_file(42,42)&&!sl_track_same_file(42,43));
     home_page();mini_build();np_build();statusbar_build();statusbar_update();frame(0);frame(160);shot_now("home-intro.ppm");frame(300);shot("home.ppm");
+    if (getenv("SLOPPY_SCROLL_TEST")) { scroll_tests(); return 0; }
     if (getenv("SLOPPY_HOMELOOKS")) {   /* SLOPPY_HOMELOOKS=1: the Cards home on each wallpaper, both themes, then exit */
         static const int walls[]={0,1,2,3,4,5,6,7,8};
         for(int th=0;th<2;th++)for(unsigned w=0;w<sizeof walls/sizeof walls[0];w++){
@@ -5152,7 +5197,7 @@ int main(void) {
         assert(npages==1 && !ps.page);
         sl_mem_test_kb=16384;
         sl_library_page();for(int i=0;i<30;i++)frame(16);
-        page_pop();assert(ps.page && ps.img[0] && ps.img[1]);
+        page_pop();assert(ps.page && ps.surface && ps.buf[0] && ps.buf[1]);
         for(int i=0;i<30;i++)frame(16);assert(npages==1 && !ps.page);
         sl_mem_test_kb=9000;
         sl_library_page();for(int i=0;i<30;i++)frame(16);assert(!ps.page);   /* the push too */
@@ -8029,12 +8074,16 @@ int main(void) {
         int y_before=lv_obj_get_scroll_y(body);
         touch_at(200,500,true);for(int i=1;i<=8;i++)touch_at(200+i,500-30*i,true);touch_at(208,260,false);frame(300);
         assert(lv_obj_get_scroll_y(body)>y_before && sw_state==SW_IDLE && !sw_reveal && queued==before+1);
-        lv_obj_scroll_to_y(body,0,LV_ANIM_OFF);frame(100);
+        /* Reset after inertia stops. A live throw can move the next
+         * touch into a gap even after scroll_to_y has returned. */
+        list_rest(body, 0);
+        assert(lv_indev_search_obj(lv_screen_active(), &(lv_point_t){300,300}) == row);
         /* a quick flick commits from 60% of the way; the same distance
          * dragged slowly, or stopped before letting go, does not */
         before=queued;
         touch_at(300,300,true);touch_at(286,300,true);
         for(int i=1;i<=4;i++)touch_at(286-20*i,300,true);            /* 500 px/s */
+        assert(sw_state==SW_DRAG && sw_offset==-80 && !sw_armed);
         touch_at(206,300,false);for(int i=0;i<10;i++)frame(40);
         assert(queued==before && sw_state==SW_IDLE);
         touch_at(300,300,true);touch_at(286,300,true);
@@ -8059,7 +8108,7 @@ int main(void) {
         row=lv_indev_search_obj(lv_screen_active(),&(lv_point_t){200,300});
         track=(int)(intptr_t)lv_obj_get_user_data(row);
         /* swipe right: the playlist sheet lists mix with its one song */
-        touch_at(100,300,true);for(int i=1;i<=8;i++)touch_at(100+25*i,300,true);
+        touch_at(180,300,true);for(int i=1;i<=8;i++)touch_at(180+25*i,300,true);
         frame(100);assert(sw_armed && sw_side>0);shot_now("swipe-playlist.ppm");
         assert(!pl_visible());
         touch_at(300,300,false);for(int i=0;i<10;i++)frame(40);
@@ -8776,7 +8825,12 @@ int main(void) {
         fake_books[2].cover_type=AA_TYPE_PNG|AA_FLAG_VORBIS_BASE64;
         fake_prog_on[0]=true;fake_prog[0].position=600000;fake_prog[0].last_played=10;
         books_page();
-        for(int k=0;k<100&&(!sl_book_art_state(bk_art_key(&fake_books[0]))||!sl_book_art_state(bk_art_key(&fake_books[1]))||!sl_book_art_state(bk_art_key(&fake_books[2]))||bk_npend);k++)frame(50);
+        /* The cover worker runs on wall time. A hundred simulated frames
+         * can finish before it has had a turn. */
+        for(int k=0;k<100&&(!sl_book_art_state(bk_art_key(&fake_books[0]))||!sl_book_art_state(bk_art_key(&fake_books[1]))||!sl_book_art_state(bk_art_key(&fake_books[2]))||bk_npend);k++) {
+            frame(50);
+            usleep(1000);
+        }
         for(int i=0;i<3;i++)assert(sl_book_art_state(bk_art_key(&fake_books[i]))==1);
         uint32_t tint=sl_book_art_tint(bk_art_key(&fake_books[0]));assert((tint>>16)>150 && (tint&0xff)<90);   /* red */
         assert(bk_hero && lv_color_to_u32(lv_obj_get_style_bg_color(bk_hero,0)) != lv_color_to_u32(lv_color_mix(lv_color_hex(bk_tint(&fake_books[0])),lv_color_hex(C_CARD),sl_theme()==1?70:110)));
@@ -8787,7 +8841,7 @@ int main(void) {
         page_pop();frame(400);
         /* not a picture: tried once, its mark kept */
         fake_book_str[0][AB_S_COVER]="/Audiobooks/Covered/broken.jpg";
-        books_page();for(int k=0;k<60&&!sl_book_art_state(bk_art_key(&fake_books[0]));k++)frame(50);
+        books_page();for(int k=0;k<60&&!sl_book_art_state(bk_art_key(&fake_books[0]));k++){frame(50);usleep(1000);}
         assert(sl_book_art_state(bk_art_key(&fake_books[0]))==-1);
         page_pop();frame(400);books_page();frame(200);assert(!bk_npend);page_pop();frame(400);
         memcpy(fake_books,sv_b,sizeof sv_b);memcpy(fake_book_str,sv_s,sizeof sv_s);memcpy(fake_prog,sv_p,sizeof sv_p);memcpy(fake_prog_on,sv_on,sizeof sv_on);fake_books_n=sv_n;
@@ -12037,11 +12091,13 @@ int main(void) {
             lv_obj_t *o=lv_obj_get_child(lv_layer_top(),i);
             if(o!=qp_bd&&lv_obj_get_event_count(o)&&lv_event_dsc_get_cb(lv_obj_get_event_dsc(o,0))==qp_bd_draw)lv_obj_delete(o);}
         if(getenv("SLOPPY_PERF_DIRECT")){sl_direct_ok=true;sl_set_rotation(LV_DISPLAY_ROTATION_0);}   /* =1: one full-screen buffer, as the R1 draws upright */
-        appearance_reload(NULL);frame(700);frame(700);devhud_show(true);
+        lv_indev_set_scroll_throw(touch,6);
+        if (sl_direct && !qp_sharp_px) qp_sharp_px=malloc((size_t)W*H*2);
+        appearance_reload((void*)2);frame(700);frame(700);devhud_show(true);
         if(getenv("SLOPPY_PERF_SPECTRUM")){   /* =1: a wide live analyzer on top, =2: the same tile not live */
             mt_load();memmove(&mt.slot[1],&mt.slot[0],(size_t)mt.n*sizeof mt.slot[0]);mt.n++;
             mt.slot[0]=(struct mt_slot){.id=TL_SPECTRUM,.size=SZ_WIDE,.live=(uint8_t)(atoi(getenv("SLOPPY_PERF_SPECTRUM"))==2?0:atoi(getenv("SLOPPY_PERF_SPECTRUM")))};   /* 1 bars, 3 peaks, 5 curve */
-            mt_save();appearance_reload(NULL);frame(700);frame(700);while(npages>1){page_pop();frame(400);}devhud_show(true);pf_feed=1;
+            mt_save();appearance_reload((void*)2);frame(700);frame(700);while(npages>1){page_pop();frame(400);}devhud_show(true);pf_feed=1;
             printf("perf with the spectrum tile %s\n",sp.canvas?"live":"not live");
         }
         test_status=AUDIO_STATUS_PLAY;mini_update();
@@ -12291,6 +12347,7 @@ int main(void) {
             pf_end();
         }
         if(!only||!strcmp(only,"home")){
+        assert(npages==1 && ptr.page==pages[0]);
         pf_begin("home scroll");
         for(int r=0;r<5*reps;r++)for(int dir=0;dir<2;dir++){
             int y0=dir?220:700;t_x=200;t_y=y0;t_down=true;pf_frame(16);
@@ -12424,8 +12481,9 @@ int main(void) {
             free(all);
         }
         if(!only||!strcmp(only,"list")){   /* the list home, scrolled */
-        global_settings.sloppy_home_style=2;appearance_reload(NULL);frame(700);frame(700);
+        global_settings.sloppy_home_style=2;appearance_reload((void*)2);frame(700);frame(700);
         for(int i=0;i<60;i++)frame(16);
+        assert(npages==1 && ptr.page==pages[0]);
         pf_begin("list scroll");
         for(int r=0;r<5*reps;r++)for(int dir=0;dir<2;dir++){
             int y0=dir?220:700;t_x=200;t_y=y0;t_down=true;pf_frame(16);

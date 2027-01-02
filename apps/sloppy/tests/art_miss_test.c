@@ -2,6 +2,7 @@
  * ui_test.c and no other sources: it includes sloppy_art.c itself. */
 /* sloppy_art.c's miss record against a real directory; decoders are stubbed */
 #include "sloppy_art.c"
+#include "art_preview_stubs.h"
 #include "test_paths.h"
 const char *volatile sl_at_where;   /* the hang watchdog's breadcrumb, in sloppy.c */
 #undef assert

@@ -283,10 +283,13 @@ void lv_obj_mark_layout_as_dirty(lv_obj_t * obj)
 
     /*Mark the screen as dirty too to mark that there is something to do on this screen*/
     lv_obj_t * scr = lv_obj_get_screen(obj);
-    scr->scr_layout_inv = 1;
-
-    /*Make the display refreshing*/
     lv_display_t * disp = lv_obj_get_display(scr);
+    /* While building a page with invalidation suspended, one refresh
+     * request per pending layout is enough. Each object still gets its
+     * layout flag above, and a layout pass clears the screen flag. */
+    if(scr->scr_layout_inv && disp && !lv_display_is_invalidation_enabled(disp) &&
+       disp->refr_timer && !lv_timer_get_paused(disp->refr_timer)) return;
+    scr->scr_layout_inv = 1;
     lv_display_send_event(disp, LV_EVENT_REFR_REQUEST, NULL);
 }
 
@@ -815,6 +818,16 @@ void lv_obj_invalidate_area(const lv_obj_t * obj, const lv_area_t * area)
     LV_ASSERT_OBJ(obj, MY_CLASS);
 
     lv_display_t * disp   = lv_obj_get_display(obj);
+    /* Check before clipping. A covered page can change while hidden. */
+    if(disp && disp->snapshot_owner) {
+        for(const lv_obj_t * p = obj; p; p = p->parent) {
+            if(p == disp->snapshot_owner) {
+                disp->snapshot_owner = NULL;
+                break;
+            }
+        }
+    }
+    if(disp && disp->scroll_cache) lv_refr_scroll_dirty(disp->scroll_cache, obj, area);
     if(!lv_display_is_invalidation_enabled(disp)) return;
 
     lv_area_t area_tmp;
@@ -835,7 +848,7 @@ void lv_obj_invalidate_area(const lv_obj_t * obj, const lv_area_t * area)
     }
 #endif
 
-    lv_inv_area(lv_obj_get_display(obj),  &area_tmp);
+    lv_inv_area(disp, &area_tmp);
 }
 
 void lv_obj_invalidate(const lv_obj_t * obj)

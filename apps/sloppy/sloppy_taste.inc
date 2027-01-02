@@ -990,7 +990,8 @@ static lv_obj_t *td_card_obj(int i, lv_obj_t **cover_out)
     lv_obj_add_style(card, &st_card, 0);
     lv_obj_set_style_radius(card, sl_zune() ? 0 : SL_R_PILL, 0);
     lv_obj_add_flag(card, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_t *c = *cover_out = cover(card, tr->album, SL_ART_GRID, false);
+    /* This card is snapshotted immediately, including its cover. */
+    lv_obj_t *c = *cover_out = cover_box(card, tr->album, SL_ART_GRID, false, false);
     lv_obj_align(c, LV_ALIGN_TOP_MID, 0, 22);
     lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_t *t1 = text(card, tr->title, &ss_semibold_26, C_TEXT);

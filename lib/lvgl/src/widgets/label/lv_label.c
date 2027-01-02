@@ -814,11 +814,11 @@ static void draw_main(lv_event_t * e)
         }
     }
 
-    lv_area_t txt_clip;
-    bool is_common = lv_area_intersect(&txt_clip, &txt_coords, &layer->_clip_area);
-    if(!is_common) {
-        return;
-    }
+    /* Only a marquee is clipped to the label's content box. Other labels
+     * can draw into their extended area, even on a one-row refresh. */
+    lv_area_t txt_clip = layer->_clip_area;
+    if((label->long_mode == LV_LABEL_LONG_SCROLL || label->long_mode == LV_LABEL_LONG_SCROLL_CIRCULAR) &&
+       !lv_area_intersect(&txt_clip, &txt_coords, &layer->_clip_area)) return;
 
     if(label->long_mode == LV_LABEL_LONG_WRAP) {
         int32_t s = lv_obj_get_scroll_top(obj);
@@ -901,6 +901,14 @@ static void lv_label_refr_text(lv_obj_t * obj)
     label->hint.line_start = -1; /*The hint is invalid if the text changes*/
 #endif
     label->invalid_size_cache = true;
+
+    /* Only dots and scrolling need the text dimensions immediately.
+     * Wrap and clip use the size cache when layout requests it. */
+    if(label->long_mode == LV_LABEL_LONG_WRAP || label->long_mode == LV_LABEL_LONG_CLIP) {
+        lv_obj_refresh_self_size(obj);
+        lv_obj_invalidate(obj);
+        return;
+    }
 
     lv_area_t txt_coords;
     lv_obj_get_content_coords(obj, &txt_coords);
@@ -1167,9 +1175,6 @@ static void lv_label_refr_text(lv_obj_t * obj)
                 label->dot_end                              = letter_id + LV_LABEL_DOT_NUM;
             }
         }
-    }
-    else if(label->long_mode == LV_LABEL_LONG_CLIP) {
-        /*Do nothing*/
     }
 
     lv_obj_invalidate(obj);

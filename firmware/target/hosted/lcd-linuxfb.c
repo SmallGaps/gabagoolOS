@@ -490,6 +490,7 @@ void lcd_update_rect(int x, int y, int width, int height)
     unsigned long t0 = now_us();
 #endif
 
+    bool copied = false;
 #ifdef FB_DOUBLEBUF
     if (doublebuf)
     {
@@ -521,11 +522,15 @@ void lcd_update_rect(int x, int y, int width, int height)
             }
 
             copy_to_plane(p, main_fb_addr(cx, cy), cx, cy, cw, ch);
+            /* The box holds the caller's rectangle too. Copy that again only
+             * if it was drawn into another buffer. */
+            copied = FBADDR(x, y) == main_fb_addr(x, y);
         }
     }
 #endif
 
-    copy_to_plane(fb_plane, FBADDR(x, y), x, y, width, height);
+    if (!copied)
+        copy_to_plane(fb_plane, FBADDR(x, y), x, y, width, height);
 
 #ifdef HAVE_LCD_PRESENT_STATS
     stat_time(&stats.copy_us_total, &stats.copy_us_max, now_us() - t0);

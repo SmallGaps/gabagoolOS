@@ -179,6 +179,8 @@ static void ptr_attach(lv_obj_t *page, lv_obj_t *body, uint32_t ink)
     memset(&ptr, 0, sizeof ptr);
     ptr.page = page;
     ptr.body = body;
+    int wall = wallpaper_id(false);
+    if (wall == 0 || wall == WALL_COLOR) scroll_cache_attach(body);
     ptr.ring = box(page);
     lv_obj_set_size(ptr.ring, PTR_RING, PTR_RING);
     lv_obj_set_x(ptr.ring, (W - PTR_RING) / 2);

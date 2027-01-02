@@ -56,6 +56,27 @@
  */
 #define NR_POLL_DESC    5
 
+#if defined(HIBY_R1) && !defined(BOOTLOADER) && !defined(SIMULATOR)
+#define R1_TOUCH_CHIP
+#include "touch-chip.h"
+#include <pthread.h>
+#include <time.h>
+
+#define TOUCH_FD 1 /* hyn_ts, see button-r1.c */
+static bool touch_monotonic;
+
+static bool touch_clock_open(int fd)
+{
+#ifdef EVIOCSCLOCKID
+    int clock_id = CLOCK_MONOTONIC;
+    return ioctl(fd, EVIOCSCLOCKID, &clock_id) == 0;
+#else
+    (void)fd;
+    return false;
+#endif
+}
+#endif
+
 static int num_devices = 0;
 static struct pollfd poll_fds[NR_POLL_DESC];
 
@@ -71,6 +92,12 @@ bool button_add_input_device(int i)
     poll_fds[i].fd = fd >= 0 ? fd : -1;
     if(fd >= 0)
     {
+#ifdef R1_TOUCH_CHIP
+        if (i == TOUCH_FD) {
+            touch_monotonic = touch_clock_open(fd);
+            if (!touch_monotonic) r1_touch_chip_fallback("input clock unavailable");
+        }
+#endif
         poll_fds[i].events = POLLIN;
         poll_fds[i].revents = 0;
         if (num_devices <= i)
@@ -167,7 +194,6 @@ void touchscreen_enable_device(bool en)
  */
 #define ABS_FAKE_PRESSED 0x1337
 
-static void trail_push(bool down);
 static bool handle_touchscreen_event(__u16 code, __s32 value)
 {
     bool read_more = false;
@@ -203,8 +229,6 @@ static bool handle_touchscreen_event(__u16 code, __s32 value)
             }
             else
             {
-                if (_last_touch_state == TOUCHSCREEN_STATE_DOWN)
-                    trail_push(false);
                 _last_touch_state = TOUCHSCREEN_STATE_UP;
             }
             break;
@@ -222,31 +246,100 @@ static bool handle_touchscreen_event(__u16 code, __s32 value)
 #define TOUCH_TRAIL 64
 static int trail_pos[TOUCH_TRAIL];
 static bool trail_down[TOUCH_TRAIL];
-static volatile unsigned trail_n;
-static void trail_push(bool down)
+static uint32_t trail_ms[TOUCH_TRAIL];
+static unsigned trail_n;
+static void trail_put(bool down, int x, int y, uint32_t ms)
 {
     int pos = 0;
-    if (!touchscreen_to_pixels(_last_x, _last_y, &pos))
+    if (!touchscreen_to_pixels(x, y, &pos))
         return;
-    trail_pos[trail_n % TOUCH_TRAIL] = pos;
-    trail_down[trail_n % TOUCH_TRAIL] = down;
-    trail_n++;
+    unsigned n = __atomic_load_n(&trail_n, __ATOMIC_RELAXED);
+    unsigned i = n % TOUCH_TRAIL;
+    trail_pos[i] = pos;
+    trail_down[i] = down;
+    trail_ms[i] = ms;
+    __atomic_store_n(&trail_n, n + 1, __ATOMIC_RELEASE);
+}
+#ifdef R1_TOUCH_CHIP
+/* Two readers fill the R1's trail (hiby/r1/touch-chip.c). The scans are 11 ms
+ * apart and both know when each one was: whoever brings one first is
+ * believed, and it never counts twice. A contact starts and ends with the
+ * driver's word. */
+#define SAME_SCAN 5
+static pthread_mutex_t trail_lock = PTHREAD_MUTEX_INITIALIZER;
+static bool trail_contact;
+static uint32_t trail_last;
+static bool trail_add(bool chip, bool down, int x, int y, uint32_t ms)
+{
+    pthread_mutex_lock(&trail_lock);
+    bool more = down && trail_contact, add = more ? (int32_t)(ms - trail_last) > SAME_SCAN : !chip;
+    if (add)
+    {
+        /* a lift is never older than the last position */
+        if (!down && trail_contact && (int32_t)(ms - trail_last) < 0) ms = trail_last;
+        trail_put(down, x, y, ms);
+        trail_contact = down;
+        trail_last = ms;
+    }
+    pthread_mutex_unlock(&trail_lock);
+    return add;
+}
+/* A hardware key ends a contact with no lift, here or later. The finger is
+ * still on the glass, but what it does now belongs to nobody. */
+static void trail_cancel(void)
+{
+    pthread_mutex_lock(&trail_lock);
+    bool had = trail_contact;
+    trail_contact = false;
+    pthread_mutex_unlock(&trail_lock);
+    if (had) r1_touch_chip_report(false, 0);
+}
+bool button_touch_trail_chip(int x, int y, uint32_t ms) { return trail_add(true, true, x, y, ms); }
+#endif
+static void trail_push(int device, bool down, const struct input_event *event)
+{
+    /* Queued reports keep their kernel timestamps, even in a batch. */
+    uint32_t ms = (uint32_t)event->time.tv_sec * 1000u + event->time.tv_usec / 1000;
+#ifdef R1_TOUCH_CHIP
+    trail_add(false, down, _last_x, _last_y, ms);
+    if (device == TOUCH_FD && touch_monotonic)
+        r1_touch_chip_report(down, (int64_t)event->time.tv_sec * 1000000 + event->time.tv_usec);
+#else
+    (void)device;
+    trail_put(down, _last_x, _last_y, ms);
+#endif
 }
 unsigned button_touch_trail_end(void)
 {
-    return trail_n;
+    return __atomic_load_n(&trail_n, __ATOMIC_ACQUIRE);
 }
 /* the next sample after *at: 1 down, 0 the lift, -1 none left */
-int button_touch_trail(unsigned *at, int *pos)
+int button_touch_trail_timed(unsigned *at, int *pos, uint32_t *ms)
 {
-    unsigned n = trail_n;
+    int down = -1;
+#ifdef R1_TOUCH_CHIP
+    /* The end index publishes a new sample, but a producer can lap a
+     * slow reader. Keep the selected slot intact until all fields are copied. */
+    pthread_mutex_lock(&trail_lock);
+#endif
+    unsigned n = button_touch_trail_end();
     if (n - *at > TOUCH_TRAIL)
         *at = n - TOUCH_TRAIL;
-    if (*at == n)
-        return -1;
-    unsigned i = (*at)++ % TOUCH_TRAIL;
-    *pos = trail_pos[i];
-    return trail_down[i];
+    if (*at != n)
+    {
+        unsigned i = (*at)++ % TOUCH_TRAIL;
+        *pos = trail_pos[i];
+        if (ms) *ms = trail_ms[i];
+        down = trail_down[i];
+    }
+#ifdef R1_TOUCH_CHIP
+    pthread_mutex_unlock(&trail_lock);
+#endif
+    return down;
+}
+int button_touch_trail(unsigned *at, int *pos)
+{
+    return button_touch_trail_timed(at, pos, NULL);
 }
 #endif
 
@@ -356,6 +449,8 @@ int button_read_device(BDATA)
 #if defined(HAVE_TOUCHSCREEN) && defined(BUTTON_TOUCH)
                             /* Some touchscreens give us actual touch/untouch as a "key" */
                             if (bmap & BUTTON_TOUCH) {
+                                if (_last_touch_state == TOUCHSCREEN_STATE_DOWN)
+                                    trail_push(i, false, &event);
                                 handle_touchscreen_event(ABS_FAKE_PRESSED, EVENT_VALUE_TOUCHSCREEN_RELEASE);
                                 bmap &= ~BUTTON_TOUCH;
                             }
@@ -394,7 +489,7 @@ int button_read_device(BDATA)
                     case EV_SYN:
                         if (event.code == SYN_REPORT && ts_enabled &&
                             _last_touch_state == TOUCHSCREEN_STATE_DOWN)
-                            trail_push(true);
+                            trail_push(i, true, &event);
                         break;
 #endif
                     default:
@@ -443,6 +538,11 @@ int button_read_device(BDATA)
         }
     }
 #endif /* HAVE_SCROLLWHEEL */
+
+#ifdef R1_TOUCH_CHIP
+    if (_last_touch_state != TOUCHSCREEN_STATE_DOWN || !ts_enabled)
+        trail_cancel();
+#endif
 
     if (input_lost && TIME_AFTER(current_tick, input_retry_at))
     {

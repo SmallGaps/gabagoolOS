@@ -515,3 +515,51 @@ XF_FONT(23, 3, 22, 24, 4)
 XF_FONT(26, 4, 24, 27, 5)
 XF_FONT(28, 5, 28, 30, 5)
 XF_FONT(30, 6, 28, 30, 5)
+
+/* A first visit to a title in another script can otherwise read two
+ * large packs in the middle of a drag. Look at a few album names per
+ * idle turn and warm at most one pack, using the current list sizes. */
+#include "src/misc/lv_text_private.h"
+static bool xf_album_idle(unsigned epoch)
+{
+    static unsigned scanned_epoch;
+    static int album, step = -1;
+    static bool found;
+    static unsigned font;
+    if (epoch != scanned_epoch || step != sl_text_step)
+    {
+        scanned_epoch = epoch;
+        step = sl_text_step;
+        album = font = 0;
+        found = false;
+    }
+    for (int n = 0; !found && n < 96 && album < sl_lib.n_albums; n++, album++)
+    {
+        const struct sl_album *a = &sl_lib.albums[album];
+        const char *names[] = { a->title, a->artist };
+        for (unsigned j = 0; !found && j < ARRAYLEN(names); j++)
+        {
+            const char *s = names[j];
+            for (uint32_t k = 0; s && s[k]; )
+            {
+                if ((unsigned char)s[k] < 0x80) { k++; continue; }
+                if (xf_cjk(lv_text_encoded_next(s, &k))) { found = true; break; }
+            }
+        }
+    }
+    const lv_font_t *sizes[] = { &ss_semibold_18, &ss_regular_16, &ss_semibold_23 };
+    while (found && font < ARRAYLEN(sizes))
+    {
+        const lv_font_t *f = sizes[font++];
+        while (f && f->get_glyph_dsc != xf_glyph_dsc) f = f->fallback;
+        if (!f) continue;
+        int px = xf_px[(intptr_t)f->user_data];
+        struct xf_pack *p = &xf_packs[XF_CJK + (px <= 18 ? 0 : px <= 23 ? 1 : 2)];
+        if (p->tried) continue;
+        long kb = sl_mem_available_kb();
+        if (kb < sl_mem_floor_kb() + 6144) return false;
+        if (!xf_load(p)) p->tried = false;  /* normal first use can still retry */
+        return true;
+    }
+    return false;
+}

@@ -29,6 +29,10 @@ static bool sw_had_color, sw_had_opa;
 static lv_style_value_t sw_old_color, sw_old_opa;
 
 static bool sw_busy(void) { return sw_state == SW_DRAG || sw_state == SW_SETTLE; }
+/* This contact pressed a row, and has neither scrolled nor swiped it. A
+ * press that Back or a sheet took over sends the row no release. */
+static uint32_t sw_contact;
+static bool sw_tracking(void) { return sw_state == SW_TRACK && sw_contact == g_t0 && !lv_indev_get_scroll_obj(touch); }
 static void set_scale(void *o, int32_t v) { lv_obj_set_style_transform_scale(o, v, 0); }
 
 /* the first opaque background behind the row, so it can cover the strip */
@@ -241,6 +245,26 @@ static void sw_release(bool commit)
     else pl_open(track);
 }
 
+/* Remember the start before the list defers visual press feedback. */
+static void sw_press_cb(lv_event_t *e)
+{
+    lv_indev_t *indev = lv_indev_active();
+    if (!indev || lv_indev_get_type(indev) != LV_INDEV_TYPE_POINTER) return;
+    lv_obj_t *row = lv_event_get_current_target(e);
+    if (sw_state != SW_IDLE) sw_finish();
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    sw_state = SW_TRACK;
+    sw_contact = g_t0;
+    sw_row = row;
+    /* Up Next stores its playlist index on the row. Library rows
+     * carry the track they are currently displaying. */
+    sw_track = (int)(intptr_t)(lv_obj_get_parent(row) == uq_list ? lv_event_get_user_data(e)
+                                                                 : lv_obj_get_user_data(row));
+    sw_x0 = p.x;
+    sw_y0 = p.y;
+}
+
 static void sw_event_cb(lv_event_t *e)
 {
     lv_event_code_t c = lv_event_get_code(e);
@@ -250,23 +274,12 @@ static void sw_event_cb(lv_event_t *e)
         if (row == sw_row) { sw_row = NULL; sw_finish(); }
         return;
     }
-    if (c != LV_EVENT_PRESSED && c != LV_EVENT_PRESSING &&
-        c != LV_EVENT_RELEASED && c != LV_EVENT_PRESS_LOST) return;
+    if (c != LV_EVENT_PRESSING && c != LV_EVENT_RELEASED && c != LV_EVENT_PRESS_LOST) return;
     lv_indev_t *indev = lv_indev_active();
     if (!indev || lv_indev_get_type(indev) != LV_INDEV_TYPE_POINTER) return;
     lv_point_t p;
     lv_indev_get_point(indev, &p);
 
-    if (c == LV_EVENT_PRESSED)
-    {
-        if (sw_state != SW_IDLE) sw_finish();     /* cut a spring-back short */
-        sw_state = SW_TRACK;
-        sw_row = row;
-        sw_track = (int)(intptr_t)lv_event_get_user_data(e);
-        sw_x0 = p.x;
-        sw_y0 = p.y;
-        return;
-    }
     if (row != sw_row) return;
     uint32_t now = lv_tick_get();
     if (c == LV_EVENT_PRESSING)
@@ -304,12 +317,21 @@ static void sw_event_cb(lv_event_t *e)
     sw_release(c == LV_EVENT_RELEASED && (sw_armed || fling));
 }
 
+/* Is this such a row? A book's page and a drawing carry USER_3 too, for a
+ * sideways swipe that needs its whole width. */
+static bool sw_attached(lv_obj_t *o)
+{
+    for (uint32_t i = 0; i < lv_obj_get_event_count(o); i++)
+        if (lv_event_dsc_get_cb(lv_obj_get_event_dsc(o, i)) == sw_press_cb) return true;
+    return false;
+}
 /* Make a row swipeable for the given library track. */
 static void sw_attach(lv_obj_t *row, int track)
 {
     if (track < 0 || track >= sl_lib.n_tracks) return;
     lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_PRESS_LOCK | LV_OBJ_FLAG_USER_3);   /* its own sideways swipe: no back from mid screen */
-    lv_obj_add_event_cb(row, sw_event_cb, LV_EVENT_ALL, (void *)(intptr_t)track);
+    lv_obj_add_event_cb(row, sw_press_cb, LV_EVENT_PRESSED | LV_EVENT_PREPROCESS, (void *)(intptr_t)track);
+    lv_obj_add_event_cb(row, sw_event_cb, LV_EVENT_ALL, NULL);
 }
 
 /* ============================================= Add to playlist sheet */

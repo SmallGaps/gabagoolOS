@@ -13,6 +13,7 @@
 
 #include <stdbool.h>
 #include "../../display/lv_display.h"
+#include "../../misc/lv_area_private.h"
 #include "../../core/lv_refr_private.h"
 #include "../../display/lv_display_private.h"
 #include "../../stdlib/lv_string.h"
@@ -28,6 +29,8 @@
 /**********************
  *  STATIC PROTOTYPES
  **********************/
+static lv_result_t snapshot_draw(lv_obj_t * obj, lv_color_format_t cf, lv_draw_buf_t * draw_buf,
+                                 const lv_area_t * area);
 
 /**********************
  *  STATIC VARIABLES
@@ -93,9 +96,18 @@ lv_result_t lv_snapshot_take_to_draw_buf(lv_obj_t * obj, lv_color_format_t cf, l
     res = lv_snapshot_reshape_draw_buf(obj, draw_buf);
     if(res != LV_RESULT_OK) return res;
 
-    /* clear draw buffer*/
-    lv_draw_buf_clear(draw_buf, NULL);
+    return snapshot_draw(obj, cf, draw_buf, NULL);
+}
 
+lv_result_t lv_snapshot_update_area(lv_obj_t * obj, lv_draw_buf_t * draw_buf, const lv_area_t * area)
+{
+    if(!obj || !area || !draw_buf || draw_buf->header.cf != LV_COLOR_FORMAT_RGB565) return LV_RESULT_INVALID;
+    return snapshot_draw(obj, LV_COLOR_FORMAT_RGB565, draw_buf, area);
+}
+
+static lv_result_t snapshot_draw(lv_obj_t * obj, lv_color_format_t cf, lv_draw_buf_t * draw_buf,
+                                 const lv_area_t * area)
+{
     lv_area_t snapshot_area;
     int32_t w = draw_buf->header.w;
     int32_t h = draw_buf->header.h;
@@ -112,8 +124,18 @@ lv_result_t lv_snapshot_take_to_draw_buf(lv_obj_t * obj, lv_color_format_t cf, l
     layer.buf_area.x2 = snapshot_area.x1 + w - 1;
     layer.buf_area.y2 = snapshot_area.y1 + h - 1;
     layer.color_format = cf;
-    layer._clip_area = snapshot_area;
-    layer.phy_clip_area = snapshot_area;
+    if(area) {
+        if(!lv_area_is_equal(&layer.buf_area, &snapshot_area) ||
+           !lv_area_intersect(&layer._clip_area, area, &snapshot_area)) return LV_RESULT_INVALID;
+        lv_area_t clear = layer._clip_area;
+        lv_area_move(&clear, -snapshot_area.x1, -snapshot_area.y1);
+        lv_draw_buf_clear(draw_buf, &clear);
+    }
+    else {
+        lv_draw_buf_clear(draw_buf, NULL);
+        layer._clip_area = snapshot_area;
+    }
+    layer.phy_clip_area = layer._clip_area;
 #if LV_DRAW_TRANSFORM_USE_MATRIX
     lv_matrix_identity(&layer.matrix);
 #endif

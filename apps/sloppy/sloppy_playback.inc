@@ -733,7 +733,8 @@ static void sort_sheet(const char *const *names, int n, int cur, void (*pick)(in
 }
 static void kebab_cb(lv_event_t *e)
 {
-    acts_open((int)(intptr_t)lv_event_get_user_data(e));
+    lv_obj_t *row = lv_obj_get_parent(lv_event_get_current_target(e));
+    acts_open((int)(intptr_t)lv_obj_get_user_data(row));
 }
 static void sel_begin(lv_obj_t *row);
 static void row_long_cb(lv_event_t *e)
@@ -4709,8 +4710,44 @@ static void qp_glass_grow(int rows)
 
 static unsigned long qp_glass_flushed;  /* sl_flushed_px when it was taken */
 static uint32_t qp_glass_at;
+
+/* On wake or after memory pressure, restore just the screen the lists can
+ * use. Keep an extra MiB above the playback floor to avoid a release loop. */
+#define QP_SCREEN_KB ((long)W * H * 2 / 1024)
+static void scroll_cache_reserve(long kb)
+{
+    if (sl_direct && !wallpaper_screen_dark && !qp_sharp_px &&
+        kb >= sl_mem_floor_kb() + 1024 + QP_SCREEN_KB)
+        qp_sharp_px = malloc((size_t)W * H * 2);
+}
+
+static bool qp_buffers(const char *why)
+{
+    if (qp_glass_px && qp_sharp_px) return true;
+    /* sl_mem_room may release the remaining screen while finding space.
+     * Check the two-screen budget if that happened. */
+    if ((qp_glass_px || qp_sharp_px) && !sl_mem_room(QP_SCREEN_KB, why)) return false;
+    if (!qp_glass_px && !qp_sharp_px && !sl_mem_room(2 * QP_SCREEN_KB, why)) return false;
+    if (!qp_glass_px) qp_glass_px = malloc((size_t)W * H * 2);
+    if (!qp_sharp_px) qp_sharp_px = malloc((size_t)W * H * 2);
+    if (qp_glass_px && qp_sharp_px) return true;
+    sl_log("glass: no memory for it");
+    return false;
+}
+
+/* The sharp copy is used while a panel is visible, and for up to
+ * one second between a possible pull and the first frame of that pull. */
+static uint16_t *scroll_pixels(void)
+{
+    if (!qp_sharp_px || qp_is_visible() || po_is_open() ||
+        (qp_glass_ok && sl_ms() - qp_glass_at <= 1000)) return NULL;
+    qp_glass_ok = false;
+    return qp_sharp_px;
+}
+
 static void qp_sharp_copy(const uint16_t *screen)
 {
+    scroll_cache_forget();
     for (int y = 0; y < H; y++)
         memcpy(&qp_sharp_px[y * W], &screen[y * SL_SCREEN_STRIDE], W * 2);
     qp_glass_flushed = sl_flushed_px;
@@ -4731,12 +4768,7 @@ static void qp_glass_capture(void)
     /* let go when memory ran short: taking 1.5 MB back on the next pull
      * pushed the music and the code out and the pull took seconds (the R1
      * log). The panel's own backdrop stands in until there is room. */
-    if ((!qp_glass_px || !qp_sharp_px) &&
-        !sl_mem_room((long)(!qp_glass_px + !qp_sharp_px) * W * H * 2 / 1024, "the glass"))
-        return;
-    if (!qp_glass_px) qp_glass_px = malloc((size_t)W * H * 2);
-    if (!qp_sharp_px) qp_sharp_px = malloc((size_t)W * H * 2);
-    if (!qp_glass_px || !qp_sharp_px) { sl_log("glass: no memory for it"); return; }
+    if (!qp_buffers("the glass")) return;
     qp_sharp_copy(screen);
     /* shrink: average each 4x4 block */
     for (int y = 0; y < QG_H; y++)
@@ -5470,11 +5502,7 @@ static void qp_warmup(lv_timer_t *timer)
     stage = 0;
     if (qp && built_ms) qp_refresh();
     /* the glass ahead of the first pull, with room for it only */
-    if (!qp_glass_px && !qp_sharp_px && sl_mem_room(W * H * 4 / 1024, "the glass, ahead"))
-    {
-        qp_glass_px = malloc((size_t)W * H * 2);
-        qp_sharp_px = malloc((size_t)W * H * 2);
-    }
+    qp_buffers("the glass, ahead");
     if (built_ms) sl_log("start: the pull-down panel built in %u ms, filled in %u ms", (unsigned)built_ms, (unsigned)(sl_ms() - t0));
     built_ms = 0;
     sl_perf_memory("home warmed");

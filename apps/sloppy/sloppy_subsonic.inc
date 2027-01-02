@@ -392,6 +392,7 @@ static lv_obj_t *sub_row(struct sub_view *v, lv_obj_t *parent, int k)
     lv_obj_t *ch = text(r, sl_ui_rtl() ? LV_SYMBOL_LEFT : LV_SYMBOL_RIGHT, &sl_sym_16, C_DIM);
     sl_align(ch, LV_ALIGN_RIGHT_MID, -SL_ROW_MORE_IN - 14, 0);
     on_click(r, sub_item_cb, (void *)(intptr_t)k);
+    list_press_attach(r);
     return r;
 }
 /* a song's row: its number on an album's page (its cover elsewhere), title, who and how long; on the card or coming */
@@ -461,8 +462,10 @@ static lv_obj_t *sub_song_row(struct sub_view *v, lv_obj_t *parent, int k, bool 
         sl_align(m, LV_ALIGN_RIGHT_MID, -SL_ROW_MORE_IN - SL_ROW_MORE_W - 4, 0);
     }
     lv_obj_t *more = icon_btn(r, NULL, SL_ROW_MORE_W, sub_more_cb, (void *)(intptr_t)k);
+    list_press_attach(more);
     sl_align(more, LV_ALIGN_RIGHT_MID, -SL_ROW_MORE_IN, 0);
     on_click(r, sub_item_cb, (void *)(intptr_t)k);
+    list_press_attach(r);
     lv_obj_add_event_cb(r, sub_more_cb, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)k);
     return r;
 }

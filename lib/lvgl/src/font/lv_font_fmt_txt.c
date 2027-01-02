@@ -132,6 +132,17 @@ const void * lv_font_get_bitmap_fmt_txt(lv_font_glyph_dsc_t * g_dsc, lv_draw_buf
 
         }
         else if(fdsc->bpp == 4) {
+            /* Pixels are packed across row boundaries, even at odd widths.
+             * Expand both nibbles of a byte together for the common stride. */
+            if(stride == gdsc->box_w) {
+                for(; i + 1 < gsize; i += 2) {
+                    uint8_t pair = *bitmap_in++;
+                    bitmap_out[i] = (pair >> 4) * 17;
+                    bitmap_out[i + 1] = (pair & 15) * 17;
+                }
+                if(i < gsize) bitmap_out[i] = (*bitmap_in >> 4) * 17;
+                return draw_buf;
+            }
             for(y = 0; y < gdsc->box_h; y ++) {
                 for(x = 0; x < gdsc->box_w; x++, i++) {
                     i = i & 0x1;
