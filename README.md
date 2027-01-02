@@ -108,24 +108,21 @@ We test every screen so you don't run into anything weird.
 
 ## no funny business
 
-**[Install it from your browser](https://smallgapsstudio.com/gabagoolos/install/)**, with Chrome or Edge on a computer.
-There's no file to find, unzip or rename. Back up your card first, just in case.
+**[Install it over Wi-Fi](https://smallgapsstudio.com/gabagoolos/install/)**, from your phone or computer. No cable,
+and no file to find, unzip or rename. Back up your card first, just in case.
 
-**On HiBy 2.1?** A first install puts HiBy 2.0 back underneath. If 2.1 fixed your
-screen, Wi-Fi or Bluetooth, wait for our 2.1 version.
-
-1. **Plug in the R1** and open the [install page](https://smallgapsstudio.com/gabagoolos/install/).
-2. **Choose its card and press Install.** Your music and settings stay where
-   they are.
-3. **On the R1,** go to System > Firmware update > Via SD card. That's only for
-   the first time.
+1. **On the R1,** turn on Wi-Fi and open Import Music via Wi-Fi. It shows an
+   address.
+2. **On the [install page](https://smallgapsstudio.com/gabagoolos/install/),** type that address and press Install. Your music
+   stays where it is.
+3. **Back on the R1,** go to System > Firmware update > Via SD-card and tap OK.
 
 Done! Your R1 now starts in GabagoolOS. Want the HiBy software instead?
 **Open Settings > System > Advanced > Start menu.**
 
-Another browser? The install page has one line to paste instead. Rather do it by
-hand, or stuck? The [install guide](INSTALL.md) covers every computer, HiBy 2.0
-and going back to stock.
+HiBy's own player moves to HiBy 2.1 with it. Rather use a cable? The install page
+does that too. By hand, or stuck? The [install guide](INSTALL.md) covers every
+computer and going back to stock.
 
 ### changed your mind? forget about it
 

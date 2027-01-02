@@ -2,19 +2,13 @@
 
 # Instalar GabagoolOS en el HiBy R1
 
-Lo más fácil es la [página de instalación](https://smallgapsstudio.com/gabagoolos/install/) (en inglés): conecta el R1, elige
-su tarjeta y pulsa Install, con Chrome o Edge en un ordenador. Esta guía es para
-hacerlo a mano.
+Lo más fácil es hacerlo por Wi-Fi, desde la [página de
+instalación](https://smallgapsstudio.com/gabagoolos/install/) (en inglés) en tu
+móvil u ordenador. No hace falta cable. Los pasos están abajo, y la página
+muestra una imagen de cada uno. La misma página también puede instalar con el
+cable, con Chrome o Edge en un ordenador.
 
-Unos diez minutos. Necesitas el R1, su cable USB, un ordenador y los dos archivos
-de la [última versión](https://github.com/SmallGaps/gabagoolOS/releases/latest):
-
-- `GabagoolOS-<version>-HiBy-R1.zip`: el reproductor. Va en tu tarjeta SD.
-- `GabagoolOS-<version>-boot-menu.upt`: el menú de arranque. Lo instalas una sola
-  vez con el actualizador de HiBy.
-
-Funciona en los R1 con el firmware 1.6 y 2.0 de HiBy, incluidas las unidades más
-nuevas que ya vienen con la 2.0.
+Funciona en los R1 con el firmware 1.6, 2.0 y 2.1 de HiBy.
 
 ## Antes de empezar
 
@@ -24,7 +18,56 @@ nuevas que ya vienen con la 2.0.
    (https://store.hiby.com/apps/help-center) y guárdalo en un lugar seguro. Es
    tu camino de vuelta al firmware original.
 
-## 1. Pon GabagoolOS en la tarjeta
+## Por Wi-Fi
+
+El R1 debe tener una tarjeta microSD con 500 MB libres. Si está conectado a un
+ordenador, desconéctalo antes.
+
+1. En el reproductor de HiBy, abre **Wireless** y activa **Wi-Fi**. Conéctate a
+   la misma red Wi-Fi que tu móvil u ordenador.
+2. En los ajustes del reproductor de HiBy, abre **Import Music via Wi-Fi**. El
+   R1 muestra su dirección. Deja esa pantalla abierta.
+3. En la [página de
+   instalación](https://smallgapsstudio.com/gabagoolos/install/), escribe esa
+   dirección y pulsa **Install**. La página envía un solo archivo, `r1.upt`, a
+   la tarjeta.
+4. De vuelta en el R1, abre **System > Firmware update > Via SD-card** y toca
+   **OK**. La fila de encima de Firmware update restablece el reproductor de
+   HiBy, así que fíjate bien en cuál tocas.
+5. No lo toques hasta que termine. El R1 se reinicia, descomprime GabagoolOS y
+   lo arranca.
+
+Esto es para la primera instalación. Nunca sobrescribe un GabagoolOS que
+arranca. Si ya lo tienes, mira "Actualizar más adelante".
+
+## A mano, con un solo archivo
+
+Es el mismo archivo que envía la página de instalación. Necesitas un ordenador y
+500 MB libres en la tarjeta.
+
+1. Descarga `r1.upt` de la [última
+   versión](https://github.com/SmallGaps/gabagoolOS/releases/latest) y no le
+   cambies el nombre.
+2. Quita de la raíz de la tarjeta cualquier otro archivo `.upt`. Después copia
+   `r1.upt` a la raíz, no dentro de una carpeta.
+3. Expulsa la tarjeta, desconecta el cable y enciende el R1.
+4. En el reproductor de HiBy: **System > Firmware update > Via SD card**.
+   Confirma y no lo toques hasta que arranque GabagoolOS.
+5. Si después `r1.upt` sigue en la tarjeta, bórralo.
+
+## A mano, con el zip
+
+Para una tarjeta que ya tiene GabagoolOS, o si quieres ver qué se copia en tu
+tarjeta.
+
+Unos diez minutos. Necesitas el R1, su cable USB, un ordenador y los dos archivos
+de la [última versión](https://github.com/SmallGaps/gabagoolOS/releases/latest):
+
+- `GabagoolOS-<version>-HiBy-R1.zip`: el reproductor. Va en tu tarjeta SD.
+- `GabagoolOS-<version>-boot-menu.upt`: el menú de arranque. Lo instalas una sola
+  vez con el actualizador de HiBy.
+
+### 1. Pon GabagoolOS en la tarjeta
 
 El zip contiene una carpeta llamada `.rockbox`. Su nombre empieza por un punto,
 así que tu ordenador la oculta. Es el paso que más gente se salta.
@@ -48,7 +91,7 @@ Si `.rockbox` acabó una carpeta más adentro de la cuenta, los menús de arranq
 recientes la encuentran y la mueven solos a la raíz de la tarjeta. No se borra
 nada.
 
-## 2. Instala el menú de arranque (una sola vez)
+### 2. Instala el menú de arranque (una sola vez)
 
 1. Quita de la raíz de la tarjeta cualquier otro archivo `.upt`.
 2. Copia `GabagoolOS-<version>-boot-menu.upt` a la raíz de la tarjeta y cámbiale
@@ -59,14 +102,13 @@ nada.
    toques hasta que se reinicie.
 5. Después, borra `r1.upt` de la tarjeta.
 
-El menú de arranque es el propio firmware 2.0 de HiBy con un pequeño menú
-añadido. Si tu R1 tenía la 1.6, su reproductor de HiBy también pasa a la 2.0. Es
-lo esperado. Si tu R1 tiene la 2.1, vuelve a la 2.0. Si la 2.1 te arregló la
-pantalla, el Wi-Fi o el Bluetooth, espera a nuestra versión para la 2.1.
-
 Listo. Ahora el R1 arranca en GabagoolOS. Para arrancar el reproductor de HiBy,
 ve en GabagoolOS a **Ajustes > Sistema > Avanzado > Menú de inicio** y toca
 **Reiniciar en arranque dual**.
+
+Lo instales como lo instales, el menú de arranque es el propio firmware 2.1 de
+HiBy con un pequeño menú añadido. Si tu R1 tenía la 1.6 o la 2.0, su reproductor
+de HiBy también pasa a la 2.1. Es lo esperado.
 
 ## Actualizar más adelante
 
@@ -79,12 +121,14 @@ devuelve a la versión de antes.
 
 ## Si vienes de otro firmware personalizado
 
-1. Si la tarjeta ya tiene una carpeta `.rockbox` de ese firmware (la usan
-   Rockbox tal cual y los firmwares basados en él), cámbiale antes el nombre,
-   por ejemplo a `.rockbox-old`, para que no se mezclen. Los firmwares que
-   guardan sus archivos en sus propias carpetas pueden quedarse como están.
-2. Después sigue los pasos 1 y 2 de arriba. Al instalar nuestro menú de arranque
-   se sustituye el del otro firmware.
+- Por Wi-Fi o con el archivo único no tienes que preparar nada. Si la tarjeta
+  tiene una carpeta `.rockbox` de Rockbox tal cual o de un firmware basado en
+  él, pasa a llamarse `.rockbox-old-1` y se queda en la tarjeta.
+- Con el zip, cámbiale tú el nombre antes, por ejemplo a `.rockbox-old`, para
+  que no se mezclen.
+- Los firmwares que guardan sus archivos en sus propias carpetas pueden quedarse
+  como están. Al instalar nuestro menú de arranque se sustituye el del otro
+  firmware.
 
 Más adelante puedes borrar las carpetas antiguas si quieres recuperar el espacio.
 
@@ -133,11 +177,10 @@ un lector de tarjetas, o un ordenador o móvil con ranura para la tarjeta.
 
 **¿Todavía no arranca?** Repite los pasos 2 a 6 con el firmware oficial de HiBy.
 En el [centro de ayuda de HiBy](https://store.hiby.com/apps/help-center), abre
-"HiBy R1 Firmware Download & Guidance". Si tu R1 tenía HiBy 2.1 antes de
-instalar nuestro menú de arranque, elige **V2.1**. Si no, elige **V2.0**, no una
-versión anterior. Así vuelve el reproductor de HiBy y se quita nuestro menú de
-arranque. GabagoolOS y tu música se quedan en la tarjeta. Cuando se abra el
-reproductor de HiBy, deja el R1 encendido un minuto antes de apagarlo.
+"HiBy R1 Firmware Download & Guidance". Elige **V2.1**, no una versión anterior.
+Así vuelve el reproductor de HiBy y se quita nuestro menú de arranque.
+GabagoolOS y tu música se quedan en la tarjeta. Cuando se abra el reproductor de
+HiBy, deja el R1 encendido un minuto antes de apagarlo.
 
 El botón Bajar volumen no sirve aquí. Ese botón abre nuestro menú de arranque,
 que es justo la parte que falta.

@@ -1,18 +1,12 @@
 # Installing GabagoolOS on the HiBy R1
 
-The easiest way is the [install page](https://smallgapsstudio.com/gabagoolos/install/): plug in the R1, choose its card and
-press Install, in Chrome or Edge on a computer. This guide is for doing it by
-hand.
+The easiest way is over Wi-Fi, from the [install
+page](https://smallgapsstudio.com/gabagoolos/install/) on your phone or
+computer. No cable needed. The steps are below, and the page shows a picture for
+each one. The same page can also install with the cable, in Chrome or Edge on a
+computer.
 
-About ten minutes. You need the R1, its USB cable, a computer and the two files
-from the [latest release](https://github.com/SmallGaps/gabagoolOS/releases/latest):
-
-- `GabagoolOS-<version>-HiBy-R1.zip`: the player. It lives on your SD card.
-- `GabagoolOS-<version>-boot-menu.upt`: the boot menu. You flash it once with
-  HiBy's own updater.
-
-It works on R1s running HiBy firmware 1.6 and 2.0, including the newer units
-that ship with 2.0.
+It works on R1s running HiBy firmware 1.6, 2.0 and 2.1.
 
 ## Before you start
 
@@ -22,7 +16,54 @@ that ship with 2.0.
    (https://store.hiby.com/apps/help-center) and keep it somewhere safe. It's
    your way back to stock.
 
-## 1. Put GabagoolOS on the card
+## Over Wi-Fi
+
+You need a microSD card in the R1 with 500 MB free. If the R1 is plugged into a
+computer, unplug it first.
+
+1. In the HiBy player, open **Wireless** and turn on **Wi-Fi**. Join the same
+   Wi-Fi as your phone or computer.
+2. In the HiBy player's settings, open **Import Music via Wi-Fi**. The R1 shows
+   its address. Leave that page open.
+3. On the [install page](https://smallgapsstudio.com/gabagoolos/install/), type
+   that address and press **Install**. It sends one file, `r1.upt`, to the card.
+4. Back on the R1, open **System > Firmware update > Via SD-card** and tap
+   **OK**. The row above Firmware update resets the HiBy player, so take care
+   which one you tap.
+5. Leave it alone until it's done. The R1 restarts, unpacks GabagoolOS and
+   starts it.
+
+This is for a first install. It never writes over a GabagoolOS that starts. If
+you already have one, see "Updating later".
+
+## By hand, with one file
+
+It's the same file the install page sends. You need a computer and 500 MB free
+on the card.
+
+1. Download `r1.upt` from the [latest
+   release](https://github.com/SmallGaps/gabagoolOS/releases/latest) and keep
+   its name.
+2. Move any other `.upt` file off the top of the card. Then copy `r1.upt` to the
+   top of the card, not inside a folder.
+3. Eject the card, unplug the cable and turn the R1 on.
+4. In the HiBy player: **System > Firmware update > Via SD card**. Confirm, and
+   leave it alone until GabagoolOS starts.
+5. If `r1.upt` is still on the card afterwards, delete it.
+
+## By hand, with the zip
+
+For a card that already has GabagoolOS, or if you want to see what goes on your
+card.
+
+About ten minutes. You need the R1, its USB cable, a computer and the two files
+from the [latest release](https://github.com/SmallGaps/gabagoolOS/releases/latest):
+
+- `GabagoolOS-<version>-HiBy-R1.zip`: the player. It lives on your SD card.
+- `GabagoolOS-<version>-boot-menu.upt`: the boot menu. You flash it once with
+  HiBy's own updater.
+
+### 1. Put GabagoolOS on the card
 
 The zip holds a folder called `.rockbox`. Its name starts with a dot, so your
 computer hides it. That's the part people miss most.
@@ -44,7 +85,7 @@ computer hides it. That's the part people miss most.
 If `.rockbox` ended up one folder too deep, newer boot menus find it and move
 it to the top of the card by themselves. Nothing is deleted.
 
-## 2. Flash the boot menu (once)
+### 2. Flash the boot menu (once)
 
 1. Move any other `.upt` file off the top of the card.
 2. Copy `GabagoolOS-<version>-boot-menu.upt` to the top of the card and rename
@@ -54,14 +95,13 @@ it to the top of the card by themselves. Nothing is deleted.
    leave it alone until it restarts.
 5. Delete `r1.upt` from the card afterwards.
 
-The boot menu is HiBy's own firmware 2.0 with a small menu added. If your R1 was
-on 1.6, this moves its HiBy player to 2.0 as well. That's expected. If your R1
-is on 2.1, this moves it back to 2.0. If 2.1 fixed your screen, Wi-Fi or
-Bluetooth, wait for our 2.1 version.
-
 Done. The R1 now starts in GabagoolOS. To start the HiBy player instead, open
 **Settings > System > Advanced > Start menu** in GabagoolOS and tap **Restart to
 dual boot**.
+
+Whichever way you installed, the boot menu is HiBy's own firmware 2.1 with a
+small menu added. If your R1 was on 1.6 or 2.0, its HiBy player moves to 2.1 as
+well. That's expected.
 
 ## Updating later
 
@@ -72,12 +112,13 @@ are never touched. **Previous version** on the same screen takes you back.
 
 ## Coming from another custom firmware
 
-1. If the card already has a `.rockbox` folder from that firmware (plain
-   Rockbox and firmwares built on it use one), rename it first, for example to
-   `.rockbox-old`, so the two don't mix. Firmwares that keep their files in
-   their own folders can stay as they are.
-2. Then do steps 1 and 2 above. Flashing our boot menu replaces the other
-   firmware's.
+- Over Wi-Fi or with the one file, you don't have to prepare anything. If the
+  card has a `.rockbox` folder from plain Rockbox or a firmware built on it,
+  it's renamed to `.rockbox-old-1` and stays on the card.
+- With the zip, rename that folder yourself first, for example to
+  `.rockbox-old`, so the two don't mix.
+- Firmwares that keep their files in their own folders can stay as they are.
+  Flashing our boot menu replaces the other firmware's.
 
 You can delete the old folders later if you want the space back.
 
@@ -124,11 +165,10 @@ computer or phone with a slot for the card.
 
 **Still not starting?** Do steps 2 to 6 again with HiBy's own firmware. On
 [HiBy's help centre](https://store.hiby.com/apps/help-center), open "HiBy R1
-Firmware Download & Guidance". If your R1 had HiBy 2.1 before you installed our
-boot menu, choose **V2.1**. Otherwise choose **V2.0**, not an older one. That
-brings back the HiBy player and removes our boot menu. GabagoolOS and your music
-stay on the card. When the HiBy player opens, leave the R1 on for a minute
-before you turn it off.
+Firmware Download & Guidance". Choose **V2.1**, not an older one. That brings
+back the HiBy player and removes our boot menu. GabagoolOS and your music stay
+on the card. When the HiBy player opens, leave the R1 on for a minute before you
+turn it off.
 
 Volume Down doesn't help here. It opens our boot menu, and that is the part
 that's missing.

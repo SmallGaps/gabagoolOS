@@ -2,14 +2,9 @@
 
 # 在 HiBy R1 上安装 GabagoolOS
 
-最简单的方法是使用[安装页面](https://smallgapsstudio.com/gabagoolos/install/)（英文）：在电脑上用 Chrome 或 Edge 打开，连接 R1，选择它的存储卡，然后点击 Install。本指南介绍手动安装的方法。
+最简单的方法是用手机或电脑打开[安装页面](https://smallgapsstudio.com/gabagoolos/install/)（英文），通过 Wi-Fi 安装。不需要数据线。步骤见下文，页面上每一步都有图片。在电脑上用 Chrome 或 Edge 打开同一个页面，也可以用数据线安装。
 
-大约十分钟。你需要 R1、它的 USB 数据线、一台电脑，以及[最新版本](https://github.com/SmallGaps/gabagoolOS/releases/latest)中的两个文件：
-
-- `GabagoolOS-<version>-HiBy-R1.zip`：播放器本体，放在你的存储卡上。
-- `GabagoolOS-<version>-boot-menu.upt`：启动菜单。用 HiBy 自带的升级程序刷入一次即可。
-
-适用于运行 HiBy 固件 1.6 和 2.0 的 R1，包括出厂即为 2.0 的新机。
+适用于运行 HiBy 固件 1.6、2.0 和 2.1 的 R1。
 
 ## 开始之前
 
@@ -17,7 +12,38 @@
 2. 备份你的存储卡。
 3. 从 HiBy 帮助中心 (https://store.hiby.com/apps/help-center) 下载 R1 官方固件，并妥善保存。这是你恢复原厂固件的退路。
 
-## 1. 把 GabagoolOS 放到存储卡上
+## 通过 Wi-Fi 安装
+
+R1 里要有一张至少剩余 500 MB 空间的 microSD 卡。如果 R1 正连着电脑，请先拔下来。
+
+1. 在 HiBy 播放器中打开 **Wireless**，开启 **Wi-Fi**。连接到和手机或电脑相同的 Wi-Fi。
+2. 在 HiBy 播放器的设置中打开 **Import Music via Wi-Fi**。R1 会显示它的地址。让这个界面一直开着。
+3. 在[安装页面](https://smallgapsstudio.com/gabagoolos/install/)输入这个地址，然后点击 **Install**。页面会把一个文件 `r1.upt` 发送到存储卡。
+4. 回到 R1，打开 **System > Firmware update > Via SD-card**，点按 **OK**。Firmware update 上面的那一行会重置 HiBy 播放器，注意不要点错。
+5. 不要动它，等它完成。R1 会重新启动，解压 GabagoolOS 并启动它。
+
+这个方法用于首次安装。能正常启动的 GabagoolOS 绝不会被覆盖。如果已经装过，请看“以后更新”。
+
+## 手动安装：只用一个文件
+
+这和安装页面发送的是同一个文件。你需要一台电脑，存储卡要有 500 MB 剩余空间。
+
+1. 从[最新版本](https://github.com/SmallGaps/gabagoolOS/releases/latest)下载 `r1.upt`，不要改名。
+2. 把存储卡根目录里的其他 `.upt` 文件都移走。然后把 `r1.upt` 复制到根目录，不要放进文件夹。
+3. 推出存储卡，拔下数据线，然后打开 R1。
+4. 在 HiBy 播放器中进入 **System > Firmware update > Via SD card**。确认后不要动它，等 GabagoolOS 启动。
+5. 如果之后 `r1.upt` 还在存储卡上，把它删除。
+
+## 手动安装：使用 zip
+
+适合已经装有 GabagoolOS 的存储卡，或者你想看看存储卡上会放进什么。
+
+大约十分钟。你需要 R1、它的 USB 数据线、一台电脑，以及[最新版本](https://github.com/SmallGaps/gabagoolOS/releases/latest)中的两个文件：
+
+- `GabagoolOS-<version>-HiBy-R1.zip`：播放器本体，放在你的存储卡上。
+- `GabagoolOS-<version>-boot-menu.upt`：启动菜单。用 HiBy 自带的升级程序刷入一次即可。
+
+### 1. 把 GabagoolOS 放到存储卡上
 
 压缩包里有一个名为 `.rockbox` 的文件夹。它的名字以点开头，所以电脑会把它隐藏起来。大家最常漏掉的就是这一步。
 
@@ -33,7 +59,7 @@
 
 如果 `.rockbox` 被放深了一层，较新的启动菜单会自己找到它，并把它移到存储卡根目录，不会删除任何东西。
 
-## 2. 刷入启动菜单（只需一次）
+### 2. 刷入启动菜单（只需一次）
 
 1. 把存储卡根目录里的其他 `.upt` 文件都移走。
 2. 把 `GabagoolOS-<version>-boot-menu.upt` 复制到存储卡根目录，并重命名为 **`r1.upt`**。HiBy 的升级程序只认这个名字。
@@ -41,9 +67,9 @@
 4. 在 HiBy 播放器中进入 **System > Firmware update > Via SD card**（系统 > 固件升级 > 通过 SD 卡）。确认后不要动它，等它自己重启。
 5. 完成后，从存储卡上删除 `r1.upt`。
 
-启动菜单就是 HiBy 自己的 2.0 固件，外加一个小菜单。如果你的 R1 原来是 1.6，它的 HiBy 播放器也会随之升到 2.0。这是正常的。如果你的 R1 是 2.1，它会退回 2.0。如果 2.1 修好了你的屏幕、Wi-Fi 或蓝牙，请等我们推出基于 2.1 的版本。
-
 完成。现在 R1 会启动进入 GabagoolOS。如果想启动 HiBy 播放器，请在 GabagoolOS 中进入**设置 > 系统 > 高级 > 启动菜单**，然后点按**重新启动进入双系统选择**。
+
+无论用哪种方法安装，启动菜单都是 HiBy 自己的 2.1 固件，外加一个小菜单。如果你的 R1 原来是 1.6 或 2.0，它的 HiBy 播放器也会随之升到 2.1。这是正常的。
 
 ## 以后更新
 
@@ -51,8 +77,9 @@
 
 ## 从其他自制固件迁移
 
-1. 如果存储卡上已经有那个固件的 `.rockbox` 文件夹（原版 Rockbox 和基于它的固件都会用到），请先给它改名，例如改成 `.rockbox-old`，以免两者混在一起。把文件放在自己文件夹里的固件可以保持原样。
-2. 然后按上面的第 1 步和第 2 步操作。刷入我们的启动菜单后，会替换掉另一个固件的启动菜单。
+- 通过 Wi-Fi 或只用一个文件安装时，不需要做任何准备。如果存储卡上有原版 Rockbox 或基于它的固件的 `.rockbox` 文件夹，它会被改名为 `.rockbox-old-1`，并留在存储卡上。
+- 使用 zip 时，请先自己给那个文件夹改名，例如改成 `.rockbox-old`，以免两者混在一起。
+- 把文件放在自己文件夹里的固件可以保持原样。刷入我们的启动菜单后，会替换掉另一个固件的启动菜单。
 
 如果想腾出空间，之后可以删除旧文件夹。
 
@@ -80,7 +107,7 @@
 6. 5 分钟内不要动它。它会安装文件并自动开机。
 7. 恢复正常后，从存储卡根目录删除 `r1.upt`。
 
-**仍然无法开机？** 用 HiBy 官方固件重复第 2 到第 6 步。在 [HiBy 帮助中心](https://store.hiby.com/apps/help-center)打开 "HiBy R1 Firmware Download & Guidance"。如果安装我们的启动菜单之前，你的 R1 是 HiBy 2.1，请选择 **V2.1**。否则选择 **V2.0**，不要选更旧的版本。这样会恢复 HiBy 播放器，并移除我们的启动菜单。GabagoolOS 和你的音乐仍会留在存储卡上。HiBy 播放器打开后，先让 R1 开机一分钟，再关机。
+**仍然无法开机？** 用 HiBy 官方固件重复第 2 到第 6 步。在 [HiBy 帮助中心](https://store.hiby.com/apps/help-center)打开 "HiBy R1 Firmware Download & Guidance"。请选择 **V2.1**，不要选更旧的版本。这样会恢复 HiBy 播放器，并移除我们的启动菜单。GabagoolOS 和你的音乐仍会留在存储卡上。HiBy 播放器打开后，先让 R1 开机一分钟，再关机。
 
 音量减键在这里没有用。它打开的是我们的启动菜单，而缺少的正是这一部分。
 

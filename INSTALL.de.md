@@ -2,19 +2,13 @@
 
 # GabagoolOS auf dem HiBy R1 installieren
 
-Am einfachsten geht es über die [Installationsseite](https://smallgapsstudio.com/gabagoolos/install/) (auf Englisch): R1
-anschließen, seine Karte auswählen und auf Install klicken, in Chrome oder Edge
-am Computer. Diese Anleitung zeigt, wie es von Hand geht.
+Am einfachsten geht es per WLAN, über die
+[Installationsseite](https://smallgapsstudio.com/gabagoolos/install/) (auf
+Englisch) auf deinem Handy oder Computer. Du brauchst kein Kabel. Die Schritte
+stehen unten, und die Seite zeigt zu jedem ein Bild. Dieselbe Seite kann auch
+mit dem Kabel installieren, in Chrome oder Edge am Computer.
 
-Etwa zehn Minuten. Du brauchst den R1, sein USB-Kabel, einen Computer und die
-zwei Dateien aus dem [neuesten Release](https://github.com/SmallGaps/gabagoolOS/releases/latest):
-
-- `GabagoolOS-<version>-HiBy-R1.zip`: der Player. Er liegt auf deiner SD-Karte.
-- `GabagoolOS-<version>-boot-menu.upt`: das Bootmenü. Du flashst es einmal mit
-  HiBys eigenem Updater.
-
-Es läuft auf R1-Geräten mit HiBy-Firmware 1.6 und 2.0, auch auf den neueren, die
-schon mit 2.0 ausgeliefert werden.
+Es läuft auf R1-Geräten mit HiBy-Firmware 1.6, 2.0 und 2.1.
 
 ## Bevor du anfängst
 
@@ -24,7 +18,56 @@ schon mit 2.0 ausgeliefert werden.
    (https://store.hiby.com/apps/help-center) und bewahre sie gut auf. Damit
    kommst du zurück zur Original-Firmware.
 
-## 1. GabagoolOS auf die Karte bringen
+## Per WLAN
+
+Im R1 muss eine microSD-Karte mit 500 MB freiem Platz stecken. Hängt der R1 an
+einem Computer, zieh ihn zuerst ab.
+
+1. Öffne im HiBy-Player **Wireless** und schalte **Wi-Fi** ein. Verbinde dich
+   mit demselben WLAN wie dein Handy oder Computer.
+2. Öffne in den Einstellungen des HiBy-Players **Import Music via Wi-Fi**. Der
+   R1 zeigt seine Adresse an. Lass diese Seite offen.
+3. Tippe die Adresse auf der
+   [Installationsseite](https://smallgapsstudio.com/gabagoolos/install/) ein und
+   drück **Install**. Die Seite schickt eine einzige Datei, `r1.upt`, auf die
+   Karte.
+4. Öffne dann auf dem R1 **System > Firmware update > Via SD-card** und tippe
+   auf **OK**. Die Zeile über Firmware update setzt den HiBy-Player zurück, also
+   pass auf, welche du antippst.
+5. Lass ihn in Ruhe, bis er fertig ist. Der R1 startet neu, entpackt GabagoolOS
+   und startet es.
+
+Das ist für die Erstinstallation. Ein GabagoolOS, das startet, wird nie
+überschrieben. Hast du schon eins, lies „Später aktualisieren“.
+
+## Von Hand, mit einer Datei
+
+Das ist dieselbe Datei, die die Installationsseite schickt. Du brauchst einen
+Computer und 500 MB freien Platz auf der Karte.
+
+1. Lade `r1.upt` aus dem [neuesten
+   Release](https://github.com/SmallGaps/gabagoolOS/releases/latest) herunter
+   und lass den Namen, wie er ist.
+2. Verschiebe alle anderen `.upt`-Dateien aus dem Hauptverzeichnis der Karte.
+   Kopiere dann `r1.upt` ins Hauptverzeichnis, nicht in einen Ordner.
+3. Wirf die Karte aus, zieh das Kabel ab und schalte den R1 ein.
+4. Im HiBy-Player: **System > Firmware update > Via SD card**. Bestätige und
+   lass ihn in Ruhe, bis GabagoolOS startet.
+5. Liegt `r1.upt` danach noch auf der Karte, lösche die Datei.
+
+## Von Hand, mit dem Zip
+
+Für eine Karte, auf der GabagoolOS schon ist, oder wenn du sehen willst, was auf
+deine Karte kommt.
+
+Etwa zehn Minuten. Du brauchst den R1, sein USB-Kabel, einen Computer und die
+zwei Dateien aus dem [neuesten Release](https://github.com/SmallGaps/gabagoolOS/releases/latest):
+
+- `GabagoolOS-<version>-HiBy-R1.zip`: der Player. Er liegt auf deiner SD-Karte.
+- `GabagoolOS-<version>-boot-menu.upt`: das Bootmenü. Du flashst es einmal mit
+  HiBys eigenem Updater.
+
+### 1. GabagoolOS auf die Karte bringen
 
 Im Zip steckt ein Ordner namens `.rockbox`. Sein Name beginnt mit einem Punkt,
 deshalb blendet dein Computer ihn aus. Genau das übersehen die meisten.
@@ -49,7 +92,7 @@ Ist `.rockbox` einen Ordner zu tief gelandet, finden neuere Bootmenüs ihn und
 verschieben ihn selbst ins Hauptverzeichnis der Karte. Dabei wird nichts
 gelöscht.
 
-## 2. Das Bootmenü flashen (einmalig)
+### 2. Das Bootmenü flashen (einmalig)
 
 1. Verschiebe alle anderen `.upt`-Dateien aus dem Hauptverzeichnis der Karte.
 2. Kopiere `GabagoolOS-<version>-boot-menu.upt` ins Hauptverzeichnis der Karte
@@ -61,14 +104,13 @@ gelöscht.
    startet.
 5. Lösche danach `r1.upt` von der Karte.
 
-Das Bootmenü ist HiBys eigene Firmware 2.0 mit einem kleinen Menü dazu. War dein
-R1 auf 1.6, kommt sein HiBy-Player damit auch auf 2.0. Das ist so gewollt. Ist
-dein R1 auf 2.1, geht er damit zurück auf 2.0. Hat 2.1 bei dir Bildschirm, WLAN
-oder Bluetooth repariert, warte auf unsere Version für 2.1.
-
 Fertig. Der R1 startet jetzt in GabagoolOS. Um stattdessen den HiBy-Player zu
 starten, öffne in GabagoolOS **Einstellungen > System > Erweitert > Startmenü**
 und tippe auf **Neu starten zum Dual-Boot**.
+
+Egal, wie du installiert hast: Das Bootmenü ist HiBys eigene Firmware 2.1 mit
+einem kleinen Menü dazu. War dein R1 auf 1.6 oder 2.0, kommt sein HiBy-Player
+damit auch auf 2.1. Das ist so gewollt.
 
 ## Später aktualisieren
 
@@ -81,13 +123,13 @@ Bildschirm gehst du zurück.
 
 ## Wenn du von einer anderen Custom-Firmware kommst
 
-1. Liegt auf der Karte schon ein `.rockbox`-Ordner dieser Firmware (das normale
-   Rockbox und darauf aufbauende Firmwares nutzen einen), benenne ihn zuerst um,
-   zum Beispiel in `.rockbox-old`, damit sich die beiden nicht vermischen.
-   Firmwares, die ihre Dateien in eigenen Ordnern haben, können bleiben, wie sie
-   sind.
-2. Mach dann die Schritte 1 und 2 oben. Unser Bootmenü ersetzt beim Flashen das
-   der anderen Firmware.
+- Per WLAN oder mit der einen Datei musst du nichts vorbereiten. Liegt auf der
+  Karte ein `.rockbox`-Ordner vom normalen Rockbox oder einer darauf aufbauenden
+  Firmware, wird er in `.rockbox-old-1` umbenannt und bleibt auf der Karte.
+- Mit dem Zip benennst du diesen Ordner zuerst selbst um, zum Beispiel in
+  `.rockbox-old`, damit sich die beiden nicht vermischen.
+- Firmwares, die ihre Dateien in eigenen Ordnern haben, können bleiben, wie sie
+  sind. Unser Bootmenü ersetzt beim Flashen das der anderen Firmware.
 
 Die alten Ordner kannst du später löschen, wenn du den Platz zurückhaben willst.
 
@@ -138,10 +180,9 @@ also einen Kartenleser oder einen Computer oder ein Handy mit Kartensteckplatz.
 **Startet er immer noch nicht?** Mach die Schritte 2 bis 6 noch einmal mit HiBys
 eigener Firmware. Öffne im [Hilfecenter von
 HiBy](https://store.hiby.com/apps/help-center) "HiBy R1 Firmware Download &
-Guidance". War auf deinem R1 HiBy 2.1, bevor du unser Bootmenü installiert hast,
-wähle **V2.1**. Sonst wähle **V2.0**, keine ältere. Damit kommt der HiBy-Player
-zurück und unser Bootmenü ist weg. GabagoolOS und deine Musik bleiben auf der
-Karte. Wenn der HiBy-Player offen ist, lass den R1 eine Minute an, bevor du ihn
+Guidance". Wähle **V2.1**, keine ältere. Damit kommt der HiBy-Player zurück und
+unser Bootmenü ist weg. GabagoolOS und deine Musik bleiben auf der Karte. Wenn
+der HiBy-Player offen ist, lass den R1 eine Minute an, bevor du ihn
 ausschaltest.
 
 Die Leiser-Taste hilft hier nicht. Sie öffnet unser Bootmenü, und genau das
